@@ -20,6 +20,16 @@ class PlanSerializer(serializers.ModelSerializer):
         model = Plan
         fields = ['id', 'nombre', 'precio', 'duracion_dias']
 
+    def validate_precio(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('El precio debe ser mayor que cero.')
+        return value
+
+    def validate_duracion_dias(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('La duración debe ser de al menos un día.')
+        return value
+
 
 class MembresiaSerializer(serializers.ModelSerializer):
     """

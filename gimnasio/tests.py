@@ -1,3 +1,71 @@
+from django.contrib.auth.models import User
 from django.test import TestCase
+from rest_framework.test import APIClient
 
-# Create your tests here.
+from .models import Membresia, Plan
+
+
+class PlanApiCrudTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = User.objects.create_user(username='plan-admin', password='pass', is_staff=True)
+        self.member = User.objects.create_user(username='plan-member', password='pass')
+        self.plan = Plan.objects.create(nombre='Mensual', precio='10000.00', duracion_dias=30)
+        self.url = '/api/planes/'
+
+    def test_catalog_is_public_but_only_staff_can_write(self):
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+        self.client.force_authenticate(user=self.member)
+        response = self.client.post(self.url, {
+            'nombre': 'Trimestral',
+            'precio': '25000.00',
+            'duracion_dias': 90,
+        }, format='json')
+        self.assertEqual(response.status_code, 403)
+
+        self.client.force_authenticate(user=self.admin)
+        response = self.client.post(self.url, {
+            'nombre': 'Inválido',
+            'precio': '0.00',
+            'duracion_dias': 0,
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('precio', response.data)
+        self.assertIn('duracion_dias', response.data)
+
+        response = self.client.post(self.url, {
+            'nombre': 'Trimestral',
+            'precio': '25000.00',
+            'duracion_dias': 90,
+        }, format='json')
+        self.assertEqual(response.status_code, 201)
+
+    def test_staff_can_edit_and_delete_unreferenced_plans(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.patch(f'{self.url}{self.plan.id}/', {
+            'nombre': 'Mensual Plus',
+        }, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.plan.refresh_from_db()
+        self.assertEqual(self.plan.nombre, 'Mensual Plus')
+
+        response = self.client.delete(f'{self.url}{self.plan.id}/')
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Plan.objects.filter(id=self.plan.id).exists())
+
+    def test_plan_cannot_be_deleted_when_a_membership_references_it(self):
+        from django.utils import timezone
+
+        self.client.force_authenticate(user=self.admin)
+        Membresia.objects.create(
+            usuario=self.member,
+            plan=self.plan,
+            fecha_inicio=timezone.localdate(),
+            fecha_fin=timezone.localdate(),
+        )
+
+        response = self.client.delete(f'{self.url}{self.plan.id}/')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('membresías o pagos asociados', response.data['detail'])

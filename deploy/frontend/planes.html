@@ -49,6 +49,13 @@
             </div>
         </div>
 
+        <div id="planesAdminToolbar" class="d-flex justify-content-end mb-3 d-none">
+            <button type="button" class="btn btn-primary fw-bold" id="crearPlanBtn">
+                <i class="bi bi-plus-circle me-1"></i> Crear plan
+            </button>
+        </div>
+        <div id="planesFeedback" class="alert d-none" role="alert"></div>
+
         <div id="planesContainer" class="row g-4 justify-content-center">
             <div class="col-12 text-center py-5 text-muted">
                 <div class="spinner-border text-primary mb-2" role="status"></div>
@@ -59,42 +66,129 @@
 
     <div id="fitlife-footer"></div>
 
+    <div class="modal fade" id="planModal" tabindex="-1" aria-labelledby="planModalTitle" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form id="planForm">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="planModalTitle">Crear plan</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" id="planId">
+                        <div class="mb-3">
+                            <label for="planNombre" class="form-label">Nombre</label>
+                            <input type="text" class="form-control" id="planNombre" maxlength="100" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="planPrecio" class="form-label">Precio (CLP)</label>
+                            <input type="number" class="form-control" id="planPrecio" min="0.01" step="0.01" required>
+                        </div>
+                        <div>
+                            <label for="planDuracion" class="form-label">Duración (días)</label>
+                            <input type="number" class="form-control" id="planDuracion" min="1" step="1" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary" id="guardarPlanBtn">Guardar plan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="js/api.js"></script>
     <script>
         initFitLifeLayout('planes');
 
+        const esAdministrador = getUsername() === 'admin';
+        const planesContainer = document.getElementById('planesContainer');
+        const planesModal = new bootstrap.Modal(document.getElementById('planModal'));
+        let planesActuales = [];
+
+        if (esAdministrador) {
+            document.getElementById('planesAdminToolbar').classList.remove('d-none');
+        }
+
+        function escaparHtml(value) {
+            return String(value).replace(/[&<>"']/g, (character) => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;',
+            })[character]);
+        }
+
+        function mostrarFeedback(message, type = 'danger') {
+            const feedback = document.getElementById('planesFeedback');
+            feedback.className = `alert alert-${type}`;
+            feedback.textContent = message;
+        }
+
+        function ocultarFeedback() {
+            const feedback = document.getElementById('planesFeedback');
+            feedback.className = 'alert d-none';
+            feedback.textContent = '';
+        }
+
+        async function mensajeErrorApi(response) {
+            const responseText = await response.text();
+            try {
+                const payload = JSON.parse(responseText);
+                if (typeof payload.detail === 'string') return payload.detail;
+                return Object.entries(payload)
+                    .map(([field, messages]) => `${field}: ${Array.isArray(messages) ? messages.join(', ') : messages}`)
+                    .join(' | ') || `Error HTTP ${response.status}`;
+            } catch (error) {
+                if (!(error instanceof SyntaxError)) throw error;
+                return `No se pudo completar la operación (HTTP ${response.status}).`;
+            }
+        }
+
+        function abrirFormularioPlan(plan = null) {
+            ocultarFeedback();
+            document.getElementById('planForm').reset();
+            document.getElementById('planId').value = plan ? plan.id : '';
+            document.getElementById('planNombre').value = plan ? plan.nombre : '';
+            document.getElementById('planPrecio').value = plan ? plan.precio : '';
+            document.getElementById('planDuracion').value = plan ? plan.duracion_dias : '';
+            document.getElementById('planModalTitle').textContent = plan ? 'Editar plan' : 'Crear plan';
+            planesModal.show();
+        }
+
         async function cargarPlanes() {
-            const container = document.getElementById('planesContainer');
             try {
                 const resp = await apiFetch('/api/planes/');
                 if (!resp.ok) throw new Error('HTTP ' + resp.status);
                 const data = await resp.json();
-                const planes = Array.isArray(data) ? data : (data.results || []);
+                planesActuales = Array.isArray(data) ? data : (data.results || []);
 
-                if (!planes.length) {
-                    container.innerHTML = `
+                if (!planesActuales.length) {
+                    planesContainer.innerHTML = `
                         <div class="col-12 text-center py-5">
                             <h5 class="text-muted">No hay planes registrados todavía.</h5>
-                            <a href="${FITLIFE_CONFIG.BACKEND_DIRECT_URL}/admin/gimnasio/plan/add/" target="_blank" class="btn btn-primary mt-3">Crear Primer Plan</a>
+                            ${esAdministrador ? '<button type="button" class="btn btn-primary mt-3" id="crearPrimerPlanBtn">Crear primer plan</button>' : ''}
                         </div>`;
                     return;
                 }
 
                 const loggedIn = isAuthenticated();
-                container.innerHTML = planes.map(plan => `
+                planesContainer.innerHTML = planesActuales.map(plan => `
                     <div class="col-md-6 col-lg-4">
                         <div class="card card-custom h-100 text-center p-4 border-top border-4 border-primary">
-                            <h4 class="fw-bold mb-2">${plan.nombre}</h4>
+                            <h4 class="fw-bold mb-2">${escaparHtml(plan.nombre)}</h4>
                             <div class="my-3">
-                                <span class="display-5 fw-bold text-primary">$${formatCLP(plan.precio)}</span>
-                                <span class="text-muted">/ ${plan.duracion_dias} días</span>
+                                <span class="display-5 fw-bold text-primary">$${escaparHtml(formatCLP(plan.precio))}</span>
+                                <span class="text-muted">/ ${escaparHtml(plan.duracion_dias)} días</span>
                             </div>
                             <ul class="list-unstyled my-4 text-start small">
                                 <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i> Acceso ilimitado a sala de pesas y cardio</li>
                                 <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i> Control de acceso digital vía Código QR</li>
                                 <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i> Reserva de clases grupales (Spinning, Yoga, etc.)</li>
-                                <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i> Duración garantizada: ${plan.duracion_dias} días</li>
+                                <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i> Duración garantizada: ${escaparHtml(plan.duracion_dias)} días</li>
                             </ul>
                             <div class="mt-auto">
                                 ${loggedIn
@@ -105,13 +199,80 @@
                                            <i class="bi bi-box-arrow-in-right me-1"></i> Iniciar Sesión para Pagar
                                        </a>`}
                             </div>
+                            ${esAdministrador ? `
+                                <div class="d-flex gap-2 mt-3">
+                                    <button type="button" class="btn btn-outline-primary flex-fill" data-plan-action="editar" data-plan-id="${escaparHtml(plan.id)}">
+                                        <i class="bi bi-pencil me-1"></i> Editar
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger flex-fill" data-plan-action="eliminar" data-plan-id="${escaparHtml(plan.id)}">
+                                        <i class="bi bi-trash me-1"></i> Eliminar
+                                    </button>
+                                </div>` : ''}
                         </div>
                     </div>
                 `).join('');
             } catch (err) {
-                container.innerHTML = `<div class="col-12"><div class="alert alert-danger">Error cargando planes: ${err.message}</div></div>`;
+                planesContainer.innerHTML = '<div class="col-12"><div class="alert alert-danger">No se pudieron cargar los planes.</div></div>';
             }
         }
+
+        document.getElementById('crearPlanBtn').addEventListener('click', () => abrirFormularioPlan());
+        planesContainer.addEventListener('click', async (event) => {
+            const button = event.target.closest('[data-plan-action], #crearPrimerPlanBtn');
+            if (!button) return;
+
+            if (button.id === 'crearPrimerPlanBtn') {
+                abrirFormularioPlan();
+                return;
+            }
+
+            const plan = planesActuales.find((item) => String(item.id) === button.dataset.planId);
+            if (!plan) return;
+
+            if (button.dataset.planAction === 'editar') {
+                abrirFormularioPlan(plan);
+                return;
+            }
+
+            if (!window.confirm(`¿Eliminar el plan "${plan.nombre}"?`)) return;
+            ocultarFeedback();
+            try {
+                const response = await apiFetch(`/api/planes/${plan.id}/`, { method: 'DELETE' });
+                if (!response.ok) throw new Error(await mensajeErrorApi(response));
+                mostrarFeedback('Plan eliminado correctamente.', 'success');
+                await cargarPlanes();
+            } catch (error) {
+                mostrarFeedback(error.message || 'No se pudo eliminar el plan.');
+            }
+        });
+
+        document.getElementById('planForm').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const planId = document.getElementById('planId').value;
+            const payload = {
+                nombre: document.getElementById('planNombre').value.trim(),
+                precio: document.getElementById('planPrecio').value,
+                duracion_dias: Number(document.getElementById('planDuracion').value),
+            };
+            const saveButton = document.getElementById('guardarPlanBtn');
+            saveButton.disabled = true;
+            ocultarFeedback();
+
+            try {
+                const response = await apiFetch(
+                    planId ? `/api/planes/${planId}/` : '/api/planes/',
+                    { method: planId ? 'PATCH' : 'POST', body: JSON.stringify(payload) }
+                );
+                if (!response.ok) throw new Error(await mensajeErrorApi(response));
+                planesModal.hide();
+                mostrarFeedback(planId ? 'Plan actualizado correctamente.' : 'Plan creado correctamente.', 'success');
+                await cargarPlanes();
+            } catch (error) {
+                mostrarFeedback(error.message || 'No se pudo guardar el plan.');
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
 
         document.addEventListener('DOMContentLoaded', cargarPlanes);
     </script>

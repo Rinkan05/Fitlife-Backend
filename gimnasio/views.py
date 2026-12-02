@@ -5,6 +5,7 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.db.models import Count, Q
 from django.utils import timezone
 from django.http import JsonResponse
@@ -13,7 +14,8 @@ from django.views.decorators.csrf import csrf_exempt
 from rest_framework import viewsets, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny, SAFE_METHODS
 
 from .models import Plan, Membresia, ClaseGrupal, Reserva, RegistroAcceso, Pago
 from .webpay_service import WebpayService
@@ -559,6 +561,19 @@ class DashboardAforoApiView(APIView):
 class PlanViewSet(viewsets.ModelViewSet):
     queryset = Plan.objects.all().order_by('precio')
     serializer_class = PlanSerializer
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [AllowAny()]
+        return [IsAdminUser()]
+
+    def perform_destroy(self, instance):
+        try:
+            instance.delete()
+        except ProtectedError:
+            raise ValidationError(
+                {'detail': 'No se puede eliminar un plan que tiene membresías o pagos asociados.'}
+            )
 
 
 class MembresiaViewSet(viewsets.ModelViewSet):
