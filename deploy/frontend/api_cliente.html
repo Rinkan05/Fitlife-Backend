@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consola API REST &amp; JWT - FitLife</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <style>
+        :root { --fitlife-primary: #ff5722; --fitlife-dark: #1a1a24; }
+        body { background-color: #f4f6f9; min-height: 100vh; display: flex; flex-direction: column; }
+        .navbar-fitlife { background-color: var(--fitlife-dark); box-shadow: 0 2px 10px rgba(0,0,0,0.15); }
+        .brand-logo { font-weight: 800; letter-spacing: 1px; color: #fff !important; }
+        .brand-logo span { color: var(--fitlife-primary); }
+        .nav-link { font-weight: 500; color: rgba(255,255,255,0.8) !important; }
+        .nav-link:hover, .nav-link.active { color: var(--fitlife-primary) !important; }
+        .footer { margin-top: auto; background-color: var(--fitlife-dark); color: #aaa; padding: 20px 0; font-size: 0.9rem; }
+        .card-custom { border: none; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.06); }
+        .api-header { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; padding: 28px 0; border-radius: 12px; margin-bottom: 24px; }
+        .token-display { font-family: 'Courier New', Courier, monospace; font-size: 0.85rem; word-break: break-all; background-color: #0f172a; color: #38bdf8; padding: 12px; border-radius: 8px; max-height: 110px; overflow-y: auto; }
+        .json-viewer { font-family: 'Courier New', Courier, monospace; font-size: 0.85rem; background-color: #0f172a; color: #a7f3d0; padding: 16px; border-radius: 8px; min-height: 250px; max-height: 500px; overflow-y: auto; white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+    <div id="fitlife-navbar"></div>
+    <div id="fitlife-alerts" class="container mt-3"></div>
+
+    <main class="container my-4">
+        <div class="api-header text-center shadow-sm">
+            <div class="container">
+                <h2 class="fw-bold mb-1"><i class="bi bi-shield-lock-fill text-warning"></i> Consola Cliente REST API &amp; Autenticación JWT</h2>
+                <p class="text-light mb-2 opacity-75">EC2 Frontend (54.165.110.204) → Amazon API Gateway → EC2 Backend (Django REST Framework)</p>
+                <div class="d-flex justify-content-center gap-3 flex-wrap">
+                    <small class="text-info"><i class="bi bi-hdd-network"></i> API GW: <code class="text-warning">https://957bra09p9.execute-api.us-east-1.amazonaws.com</code></small>
+                    <small class="text-info"><i class="bi bi-server"></i> Backend: <code class="text-warning">https://fitlife-inacap.duckdns.org</code></small>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="card card-custom h-100">
+                    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                        <span class="fw-bold"><i class="bi bi-key-fill text-warning"></i> 1. Autenticación JWT (SimpleJWT)</span>
+                        <span id="jwtStatusBadge" class="badge bg-secondary">Sin Token</span>
+                    </div>
+                    <div class="card-body">
+                        <p class="small text-muted mb-3">Solicita y guarda el token en <code>localStorage</code> para toda la sesión.</p>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-secondary">Credenciales de prueba:</label>
+                            <div class="d-flex flex-wrap gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="setCredentials('admin','Inacap.2030')">
+                                    <i class="bi bi-person-fill-gear"></i> admin
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-success" onclick="setCredentials('juan.activo','Inacap.2030')">
+                                    <i class="bi bi-person-check-fill"></i> juan.activo
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-semibold">Usuario:</label>
+                                <input type="text" id="jwtUsername" class="form-control form-control-sm" value="admin">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label small fw-semibold">Contraseña:</label>
+                                <input type="password" id="jwtPassword" class="form-control form-control-sm" value="Inacap.2030">
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2 mb-3">
+                            <button class="btn btn-primary btn-sm fw-bold" onclick="obtenerTokensJWT()">
+                                <i class="bi bi-box-arrow-in-right"></i> Solicitar Token JWT (POST /api/token/)
+                            </button>
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold text-success mb-0">Access Token:</label>
+                                <button class="btn btn-link btn-sm p-0" onclick="copiarTexto('accessTokenDisplay')"><i class="bi bi-clipboard"></i> Copiar</button>
+                            </div>
+                            <div id="accessTokenDisplay" class="token-display">No hay Access Token activo</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold text-info mb-0">Refresh Token:</label>
+                                <button class="btn btn-link btn-sm p-0" onclick="copiarTexto('refreshTokenDisplay')"><i class="bi bi-clipboard"></i> Copiar</button>
+                            </div>
+                            <div id="refreshTokenDisplay" class="token-display">No hay Refresh Token activo</div>
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-outline-info btn-sm flex-fill" onclick="renovarTokenJWT()">
+                                <i class="bi bi-arrow-clockwise"></i> Renovar Token (/api/token/refresh/)
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm" onclick="limpiarTokens()">
+                                <i class="bi bi-trash"></i> Limpiar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="card card-custom h-100">
+                    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                        <span class="fw-bold"><i class="bi bi-hdd-network-fill text-info"></i> 2. Consola de Peticiones HTTP REST</span>
+                        <span id="responseStatusBadge" class="badge bg-secondary">Sin Petición</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Destino:</label>
+                            <select id="baseUrlSelect" class="form-select form-select-sm font-monospace" onchange="actualizarUrlPreview()">
+                                <option value="https://957bra09p9.execute-api.us-east-1.amazonaws.com" selected>Amazon API Gateway → https://957bra09p9.execute-api.us-east-1.amazonaws.com</option>
+                                <option value="https://fitlife-inacap.duckdns.org">Backend Directo → https://fitlife-inacap.duckdns.org</option>
+                            </select>
+                        </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Método:</label>
+                                <select id="httpMethod" class="form-select form-select-sm fw-bold" onchange="actualizarPlantillaPorMetodo()">
+                                    <option value="GET" selected>GET</option>
+                                    <option value="POST">POST</option>
+                                    <option value="PUT">PUT</option>
+                                    <option value="PATCH">PATCH</option>
+                                    <option value="DELETE">DELETE</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Endpoint:</label>
+                                <select id="apiEndpoint" class="form-select form-select-sm" onchange="actualizarPlantillaPorEntidad()">
+                                    <option value="/api/planes/">Planes (/api/planes/)</option>
+                                    <option value="/api/clases/">Clases Grupales (/api/clases/)</option>
+                                    <option value="/api/membresias/">Membresías (/api/membresias/)</option>
+                                    <option value="/api/reservas/">Reservas (/api/reservas/)</option>
+                                    <option value="/api/registros-acceso/">Registros de Acceso</option>
+                                    <option value="/api/dashboard/aforo/">Métricas Aforo</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">ID Recurso:</label>
+                                <input type="number" id="resourceId" class="form-control form-control-sm" placeholder="Ej: 1" oninput="actualizarUrlPreview()">
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <label class="form-label small text-muted mb-1">URL completa:</label>
+                            <input type="text" id="urlPreview" class="form-control form-control-sm font-monospace bg-light" readonly>
+                        </div>
+
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" id="includeAuthHeader" checked>
+                            <label class="form-check-label small fw-bold" for="includeAuthHeader">
+                                Incluir cabecera <code class="text-primary">Authorization: Bearer &lt;token&gt;</code>
+                            </label>
+                        </div>
+
+                        <div class="mb-3" id="bodyContainer">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-semibold mb-0">Cuerpo JSON:</label>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem" onclick="cargarPlantillaPlan()">Plantilla Plan</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem" onclick="cargarPlantillaClase()">Plantilla Clase</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem" onclick="document.getElementById('requestBody').value='{}'">Limpiar</button>
+                                </div>
+                            </div>
+                            <textarea id="requestBody" class="form-control form-control-sm font-monospace" rows="3" placeholder="{}"></textarea>
+                        </div>
+
+                        <div class="d-flex gap-2 mb-3">
+                            <button class="btn btn-success btn-sm fw-bold px-4 shadow-sm" onclick="ejecutarPeticionRest()">
+                                <i class="bi bi-send-fill"></i> Ejecutar Petición REST
+                            </button>
+                            <span id="requestLatency" class="align-self-center small text-muted ms-auto"></span>
+                        </div>
+
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-bold mb-0">Respuesta JSON:</label>
+                                <button class="btn btn-link btn-sm p-0" onclick="copiarTexto('jsonResponseViewer')"><i class="bi bi-clipboard"></i> Copiar</button>
+                            </div>
+                            <div id="jsonResponseViewer" class="json-viewer">// Presione "Ejecutar Petición REST" para consultar el endpoint</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div id="fitlife-footer"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/api.js"></script>
+    <script>
+        initFitLifeLayout('api_cliente');
+
+        function sincronizarVistaTokens() {
+            const access = getAccessToken();
+            const refresh = getRefreshToken();
+            const user = getUsername();
+            const badge = document.getElementById('jwtStatusBadge');
+
+            document.getElementById('accessTokenDisplay').innerText = access || 'No hay Access Token activo';
+            document.getElementById('refreshTokenDisplay').innerText = refresh || 'No hay Refresh Token activo';
+            if (access) {
+                badge.className = 'badge bg-success';
+                badge.innerText = `Autenticado: ${user || 'JWT'}`;
+            } else {
+                badge.className = 'badge bg-secondary';
+                badge.innerText = 'Sin Token';
+            }
+        }
+
+        function setCredentials(user, pass) {
+            document.getElementById('jwtUsername').value = user;
+            document.getElementById('jwtPassword').value = pass;
+        }
+
+        function copiarTexto(id) {
+            navigator.clipboard.writeText(document.getElementById(id).innerText).then(() => showAlert('Copiado al portapapeles.', 'success'));
+        }
+
+        function limpiarTokens() {
+            clearSession();
+            sincronizarVistaTokens();
+            initFitLifeLayout('api_cliente');
+        }
+
+        async function obtenerTokensJWT() {
+            const username = document.getElementById('jwtUsername').value.trim();
+            const password = document.getElementById('jwtPassword').value;
+            const base = document.getElementById('baseUrlSelect').value;
+            const badge = document.getElementById('jwtStatusBadge');
+            badge.className = 'badge bg-warning text-dark'; badge.innerText = 'Autenticando...';
+
+            try {
+                const resp = await fetch(`${base}/api/token/`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password }),
+                });
+                const data = await resp.json();
+                if (resp.ok && data.access) {
+                    setSession(username, data.access, data.refresh);
+                    sincronizarVistaTokens();
+                    initFitLifeLayout('api_cliente');
+                } else {
+                    badge.className = 'badge bg-danger'; badge.innerText = 'Error Credenciales';
+                    showAlert('Error al autenticar: ' + JSON.stringify(data), 'danger');
+                }
+            } catch (err) {
+                badge.className = 'badge bg-danger'; badge.innerText = 'Error Conexión';
+                showAlert('Error de red: ' + err.message, 'danger');
+            }
+        }
+
+        async function renovarTokenJWT() {
+            const ok = await refreshAccessToken();
+            sincronizarVistaTokens();
+            if (!ok) showAlert('No se pudo renovar el token.', 'warning');
+        }
+
+        function actualizarUrlPreview() {
+            const base = document.getElementById('baseUrlSelect').value;
+            const ep = document.getElementById('apiEndpoint').value;
+            const id = document.getElementById('resourceId').value.trim();
+            document.getElementById('urlPreview').value = base + ep + (id ? id + '/' : '');
+        }
+
+        function actualizarPlantillaPorEntidad() {
+            actualizarUrlPreview();
+            const ep = document.getElementById('apiEndpoint').value;
+            const m = document.getElementById('httpMethod').value;
+            if (m === 'POST' || m === 'PUT') {
+                if (ep.includes('planes')) cargarPlantillaPlan();
+                else if (ep.includes('clases')) cargarPlantillaClase();
+            }
+        }
+
+        function actualizarPlantillaPorMetodo() {
+            const m = document.getElementById('httpMethod').value;
+            document.getElementById('bodyContainer').style.opacity = (m === 'GET' || m === 'DELETE') ? '0.5' : '1';
+            actualizarPlantillaPorEntidad();
+        }
+
+        function cargarPlantillaPlan() {
+            document.getElementById('requestBody').value = JSON.stringify({ nombre: 'Plan Semestral VIP', precio: 89990, duracion_dias: 180 }, null, 2);
+        }
+
+        function cargarPlantillaClase() {
+            const f = new Date(Date.now() + 86400000).toISOString();
+            document.getElementById('requestBody').value = JSON.stringify({ nombre: 'CrossFit Avanzado', instructor: 'Entrenador Certificado', fecha_hora: f, cupo_maximo: 15 }, null, 2);
+        }
+
+        async function ejecutarPeticionRest() {
+            const url = document.getElementById('urlPreview').value;
+            const method = document.getElementById('httpMethod').value;
+            const includeAuth = document.getElementById('includeAuthHeader').checked;
+            const statusBadge = document.getElementById('responseStatusBadge');
+            const latencyDisplay = document.getElementById('requestLatency');
+            const jsonViewer = document.getElementById('jsonResponseViewer');
+
+            const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+            const token = getAccessToken();
+            if (includeAuth && token) headers['Authorization'] = `Bearer ${token}`;
+
+            const options = { method, headers };
+            if (['POST', 'PUT', 'PATCH'].includes(method)) {
+                const raw = document.getElementById('requestBody').value.trim();
+                if (raw) {
+                    try { JSON.parse(raw); options.body = raw; }
+                    catch (e) { showAlert('JSON inválido: ' + e.message, 'warning'); return; }
+                }
+            }
+
+            statusBadge.className = 'badge bg-warning text-dark'; statusBadge.innerText = 'Enviando...';
+            const t0 = performance.now();
+            try {
+                const response = await fetch(url, options);
+                latencyDisplay.innerText = `Latencia: ${Math.round(performance.now() - t0)} ms`;
+                let cls = 'bg-success';
+                if (response.status === 401 || response.status === 403) cls = 'bg-warning text-dark';
+                else if (response.status >= 400) cls = 'bg-danger';
+                statusBadge.className = `badge ${cls}`;
+                statusBadge.innerText = `${response.status} ${response.statusText || ''}`;
+
+                const ct = response.headers.get('content-type');
+                if (ct && ct.includes('application/json')) jsonViewer.innerText = JSON.stringify(await response.json(), null, 2);
+                else jsonViewer.innerText = await response.text() || `[HTTP ${response.status}]`;
+            } catch (err) {
+                statusBadge.className = 'badge bg-danger'; statusBadge.innerText = 'Error de Red';
+                jsonViewer.innerText = 'Error: ' + err.message;
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            sincronizarVistaTokens();
+            actualizarUrlPreview();
+            actualizarPlantillaPorMetodo();
+        });
+    </script>
+</body>
+</html>

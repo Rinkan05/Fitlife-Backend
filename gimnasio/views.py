@@ -575,6 +575,12 @@ class ReservaViewSet(viewsets.ModelViewSet):
     queryset = Reserva.objects.select_related('usuario', 'clase').all()
     serializer_class = ReservaSerializer
 
+    def perform_create(self, serializer):
+        clase = serializer.validated_data['clase']
+        confirmadas = clase.reservas.filter(estado='Confirmada').count()
+        estado = 'Confirmada' if confirmadas < clase.cupo_maximo else 'Espera'
+        serializer.save(usuario=self.request.user, estado=estado)
+
 
 class RegistroAccesoViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = RegistroAcceso.objects.select_related('membresia__usuario', 'membresia__plan').order_by('-fecha_hora')

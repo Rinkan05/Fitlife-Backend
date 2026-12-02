@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar Sesión - FitLife</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <style>
+        :root { --fitlife-primary: #ff5722; --fitlife-dark: #1a1a24; }
+        body { background-color: #f4f6f9; min-height: 100vh; display: flex; flex-direction: column; }
+        .navbar-fitlife { background-color: var(--fitlife-dark); box-shadow: 0 2px 10px rgba(0,0,0,0.15); }
+        .brand-logo { font-weight: 800; letter-spacing: 1px; color: #fff !important; }
+        .brand-logo span { color: var(--fitlife-primary); }
+        .nav-link { font-weight: 500; color: rgba(255,255,255,0.8) !important; }
+        .nav-link:hover, .nav-link.active { color: var(--fitlife-primary) !important; }
+        .footer { margin-top: auto; background-color: var(--fitlife-dark); color: #aaa; padding: 20px 0; font-size: 0.9rem; }
+        .card-custom { border: none; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.06); }
+    </style>
+</head>
+<body>
+    <div id="fitlife-navbar"></div>
+    <div id="fitlife-alerts" class="container mt-3"></div>
+
+    <main class="container my-4">
+        <div class="row justify-content-center align-items-center" style="min-height: 60vh;">
+            <div class="col-md-5 col-lg-4">
+                <div class="card card-custom p-4">
+                    <div class="text-center mb-4">
+                        <i class="bi bi-person-badge-fill text-primary" style="font-size: 3rem;"></i>
+                        <h3 class="fw-bold mt-2">Iniciar Sesión</h3>
+                        <p class="text-muted small">Autenticación JWT vía Amazon API Gateway</p>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-secondary">Acceso rápido de prueba:</label>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary flex-fill" onclick="rellenarCredenciales('admin', 'Inacap.2030')">
+                                <i class="bi bi-shield-lock"></i> admin
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-success flex-fill" onclick="rellenarCredenciales('juan.activo', 'Inacap.2030')">
+                                <i class="bi bi-person-check"></i> juan.activo
+                            </button>
+                        </div>
+                    </div>
+
+                    <form id="loginForm" onsubmit="iniciarSesionJWT(event)">
+                        <div class="mb-3">
+                            <label for="username" class="form-label fw-semibold">Usuario</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-person"></i></span>
+                                <input type="text" class="form-control" id="username" placeholder="Nombre de usuario" required autofocus>
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="password" class="form-label fw-semibold">Contraseña</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                                <input type="password" class="form-control" id="password" placeholder="••••••••" required>
+                            </div>
+                        </div>
+
+                        <div class="d-grid mb-3">
+                            <button type="submit" id="btnLogin" class="btn btn-primary fw-bold py-2">
+                                <i class="bi bi-box-arrow-in-right me-1"></i> Entrar a FitLife
+                            </button>
+                        </div>
+                    </form>
+
+                    <div class="card-footer bg-transparent border-0 text-center small text-muted pt-0">
+                        <i class="bi bi-info-circle"></i> Los administradores pueden acceder directamente al
+                        <a href="https://fitlife-inacap.duckdns.org/admin/" target="_blank">Django Admin</a>.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div id="fitlife-footer"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/api.js"></script>
+    <script>
+        initFitLifeLayout('login');
+
+        function rellenarCredenciales(u, p) {
+            document.getElementById('username').value = u;
+            document.getElementById('password').value = p;
+        }
+
+        async function iniciarSesionJWT(event) {
+            event.preventDefault();
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value;
+            const btn = document.getElementById('btnLogin');
+
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Autenticando...';
+
+            try {
+                const resp = await apiFetch('/api/token/', {
+                    method: 'POST',
+                    skipAuth: true,
+                    body: JSON.stringify({ username, password }),
+                });
+                const data = await resp.json();
+
+                if (resp.ok && data.access) {
+                    setSession(username, data.access, data.refresh);
+                    const params = new URLSearchParams(window.location.search);
+                    const next = params.get('next') || 'index.html';
+                    window.location.href = next;
+                } else {
+                    showAlert(data.detail || 'Credenciales inválidas. Verifica usuario y contraseña.', 'danger');
+                }
+            } catch (err) {
+                showAlert('Error de conexión con API Gateway: ' + err.message, 'danger');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> Entrar a FitLife';
+            }
+        }
+    </script>
+</body>
+</html>
