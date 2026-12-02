@@ -605,12 +605,40 @@ def api_cliente_view(request):
 # 6. MITIGACIÓN DE RUTAS INEXISTENTES (CUSTOM 404 VIEW)
 # ==============================================================================
 
+def api_root_view(request):
+    """
+    Raíz pura JSON del Backend DRF desacoplado.
+    Las vistas web HTML se sirven exclusivamente desde el EC2 Frontend (Nginx).
+    """
+    from django.http import JsonResponse
+    return JsonResponse({
+        'servicio': 'FitLife Backend API (Django REST Framework)',
+        'estado': 'operativo',
+        'nota': 'Interfaz web servida exclusivamente desde EC2 Frontend desacoplado.',
+        'endpoints': {
+            'jwt_token': '/api/token/',
+            'jwt_refresh': '/api/token/refresh/',
+            'planes': '/api/planes/',
+            'clases': '/api/clases/',
+            'membresias': '/api/membresias/',
+            'reservas': '/api/reservas/',
+            'registros_acceso': '/api/registros-acceso/',
+            'dashboard_aforo': '/api/dashboard/aforo/',
+            'escanear_qr': '/api/acceso/escanear-qr/',
+        }
+    })
+
+
 def pagina_no_encontrada_view(request, *args, **kwargs):
     """
-    Vista personalizada para mitigar rutas inexistentes o errores 404:
-    Muestra la URL solicitada ("La pagina <URL> no ha sido encontrada")
-    y un botón de navegación para "Volver al dashboard".
+    Respuesta JSON 404 para rutas inexistentes en el Backend API desacoplado.
     """
-    url_solicitada = request.build_absolute_uri()
-    return render(request, '404.html', {'url_solicitada': url_solicitada}, status=404)
+    from django.http import JsonResponse
+    return JsonResponse(
+        {
+            'error': 'Ruta no encontrada en el Backend API',
+            'ruta_solicitada': request.path,
+        },
+        status=404
+    )
 
