@@ -52,6 +52,7 @@ INSTALLED_APPS = [
 ]
 
 CORS_ALLOWED_ORIGINS = [
+    'https://fitlife-web.duckdns.org',
     'http://54.165.110.204',
     'http://98.93.244.205',
     'https://fitlife-inacap.duckdns.org',
