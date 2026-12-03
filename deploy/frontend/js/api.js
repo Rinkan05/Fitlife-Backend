@@ -174,11 +174,10 @@ function initFitLifeLayout(activePage = '') {
         { id: 'mi_membresia', href: 'mi_membresia.html', icon: 'bi-qr-code', label: 'Mi Membresía & QR' },
         { id: 'simulador_acceso', href: 'simulador_acceso.html', icon: 'bi-upc-scan', label: 'Simulador Torniquete' },
         { id: 'planes', href: 'planes.html', icon: 'bi-tags', label: 'Planes' },
-        { id: 'api_cliente', href: 'api_cliente.html', icon: 'bi-code-slash', label: 'Consola API & JWT', extraClass: 'text-warning fw-bold' },
     ];
 
     if (username === 'admin') {
-        navLinks.splice(navLinks.length - 1, 0, {
+        navLinks.push({
             id: 'usuarios',
             href: 'usuarios.html',
             icon: 'bi-people',
@@ -200,13 +199,6 @@ function initFitLifeLayout(activePage = '') {
 
         const authHtml = loggedIn
             ? `
-                ${
-                    username === 'admin'
-                        ? `<a href="${FITLIFE_CONFIG.BACKEND_DIRECT_URL}/admin/" target="_blank" class="btn btn-outline-warning btn-sm">
-                               <i class="bi bi-shield-lock"></i> Django Admin
-                           </a>`
-                        : ''
-                }
                 <div class="dropdown">
                     <button class="btn btn-dark btn-sm dropdown-toggle border" type="button" data-bs-toggle="dropdown">
                         <i class="bi bi-person-circle"></i> ${username || 'Usuario'}
@@ -244,6 +236,15 @@ function initFitLifeLayout(activePage = '') {
                 <div class="container">
                     <p class="mb-0">FitLife Frontend &amp; API &copy; 2026 - Arquitectura Desacoplada AWS (Nginx + API Gateway + DRF + RDS)</p>
                     <small class="text-secondary">EC2 Frontend → Amazon API Gateway → EC2 Backend DRF → Amazon RDS PostgreSQL</small>
+                    <div class="mt-1 small">
+                        ${
+                            username === 'admin'
+                                ? `<a href="${FITLIFE_CONFIG.BACKEND_DIRECT_URL}/admin/" target="_blank" rel="noopener noreferrer" class="text-secondary text-decoration-none opacity-75">Django Admin</a>
+                                   <span class="mx-2 text-secondary opacity-50">·</span>`
+                                : ''
+                        }
+                        <a href="api_cliente.html" class="text-secondary text-decoration-none opacity-75">Consola API &amp; JWT</a>
+                    </div>
                 </div>
             </footer>`;
     }
