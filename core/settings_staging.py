@@ -3,7 +3,7 @@ import os
 from django.core.exceptions import ImproperlyConfigured
 
 os.environ['DEBUG'] = 'True'
-os.environ['ALLOWED_HOSTS'] = '127.0.0.1,localhost,testserver'
+os.environ['ALLOWED_HOSTS'] = '127.0.0.1,localhost,testserver,host.docker.internal'
 os.environ['FRONTEND_ORIGINS'] = (
     'http://127.0.0.1:8080,http://localhost:8080'
 )
