@@ -7,7 +7,7 @@
 set -e  # Detener script si algún comando falla
 PROJECT_DIR="/home/ubuntu/apps/fitlife-backend"
 
-if [ ! -d "$PROJECT_DIR" ]; then
+if [[ ! -d "$PROJECT_DIR" ]]; then
     echo "No se encontró el proyecto en $PROJECT_DIR."
     exit 1
 fi
