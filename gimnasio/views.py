@@ -9,6 +9,7 @@ from django.db import transaction
 from django.db.models.deletion import ProtectedError
 from django.db.models import Count, Q
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
@@ -44,7 +45,7 @@ CAPACIDAD_MAXIMA_GIMNASIO = 80
 def login_view(request):
     """Manejo de inicio de sesión con sesiones seguras de Django."""
     if request.user.is_authenticated:
-        return redirect('dashboard')
+        return redirect('api_root')
 
     if request.method == 'POST':
         username = request.POST.get('username', '').strip()
@@ -54,8 +55,14 @@ def login_view(request):
         if user is not None:
             login(request, user)
             messages.success(request, f'¡Bienvenido a FitLife, {user.first_name or user.username}!')
-            next_url = request.GET.get('next', 'dashboard')
-            return redirect(next_url)
+            next_url = request.POST.get('next') or request.GET.get('next')
+            if next_url and url_has_allowed_host_and_scheme(
+                url=next_url,
+                allowed_hosts={request.get_host()},
+                require_https=request.is_secure(),
+            ):
+                return redirect(next_url)
+            return redirect('api_root')
         else:
             messages.error(request, 'Credenciales incorrectas. Verifique su usuario y contraseña.')
 

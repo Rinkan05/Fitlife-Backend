@@ -1,13 +1,54 @@
 from datetime import timedelta
-from django.contrib.auth.models import User
+from django.contrib.auth.models import AnonymousUser, User
 from django.core.management import call_command, CommandError
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.test.utils import override_settings
 from rest_framework.test import APIClient
 from unittest.mock import patch
 import os
 
 from .models import ClaseGrupal, Membresia, Pago, Plan, RegistroAcceso, Reserva
+from .views import login_view
+
+
+class LoginRedirectSecurityTests(TestCase):
+    def setUp(self):
+        self.factory = RequestFactory()
+        self.user = User.objects.create_user(username='login-member', password='safe-test-password')
+
+    @override_settings(ALLOWED_HOSTS=['testserver'])
+    @patch('gimnasio.views.messages.success')
+    @patch('gimnasio.views.login')
+    @patch('gimnasio.views.authenticate')
+    def test_external_next_url_falls_back_to_api_root(self, authenticate, login, success_message):
+        authenticate.return_value = self.user
+        request = self.factory.post(
+            '/login/?next=https://attacker.example',
+            {'username': self.user.username, 'password': 'safe-test-password'},
+        )
+        request.user = AnonymousUser()
+
+        response = login_view(request)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response['Location'], '/')
+
+    @override_settings(ALLOWED_HOSTS=['testserver'])
+    @patch('gimnasio.views.messages.success')
+    @patch('gimnasio.views.login')
+    @patch('gimnasio.views.authenticate')
+    def test_local_next_url_is_preserved(self, authenticate, login, success_message):
+        authenticate.return_value = self.user
+        request = self.factory.post(
+            '/login/?next=/planes/',
+            {'username': self.user.username, 'password': 'safe-test-password'},
+        )
+        request.user = AnonymousUser()
+
+        response = login_view(request)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response['Location'], '/planes/')
 
 
 class PlanApiCrudTests(TestCase):

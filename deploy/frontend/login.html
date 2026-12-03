@@ -92,7 +92,17 @@
                 if (resp.ok && data.access) {
                     setSession(username, data.access, data.refresh);
                     const params = new URLSearchParams(window.location.search);
-                    const next = params.get('next') || 'index.html';
+                    const allowedNextPages = new Set([
+                        'index.html',
+                        'clases.html',
+                        'mi_membresia.html',
+                        'simulador_acceso.html',
+                        'planes.html',
+                        'usuarios.html',
+                        'api_cliente.html',
+                    ]);
+                    const requestedNext = params.get('next');
+                    const next = allowedNextPages.has(requestedNext) ? requestedNext : 'index.html';
                     window.location.href = next;
                 } else {
                     showAlert(data.detail || 'Credenciales inválidas. Verifica usuario y contraseña.', 'danger');
