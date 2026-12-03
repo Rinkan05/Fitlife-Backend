@@ -1,8 +1,9 @@
-from django.core.management.base import BaseCommand
+from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 from datetime import timedelta
-import uuid
+import os
 
 from gimnasio.models import Plan, Membresia, ClaseGrupal, Reserva, RegistroAcceso
 
@@ -11,6 +12,14 @@ class Command(BaseCommand):
     help = 'Puebla la base de datos con datos de prueba realistas para FitLife'
 
     def handle(self, *args, **options):
+        if not settings.DEBUG:
+            raise CommandError('poblar_datos solo puede ejecutarse con DEBUG=True en un entorno de desarrollo.')
+
+        admin_password = os.environ.get('DEMO_ADMIN_PASSWORD')
+        demo_password = os.environ.get('DEMO_USER_PASSWORD')
+        if not admin_password or not demo_password:
+            raise CommandError('Define DEMO_ADMIN_PASSWORD y DEMO_USER_PASSWORD en el entorno local.')
+
         self.stdout.write(self.style.NOTICE('Iniciando carga de datos de prueba para FitLife...'))
 
         # 1. Crear Superusuario Administrador si no existe
@@ -25,9 +34,9 @@ class Command(BaseCommand):
             }
         )
         if created:
-            admin_user.set_password('admin123')
+            admin_user.set_password(admin_password)
             admin_user.save()
-            self.stdout.write(self.style.SUCCESS('✔ Superusuario creado: usuario "admin" / clave "admin123"'))
+            self.stdout.write(self.style.SUCCESS('✔ Superusuario de desarrollo creado con la clave definida en el entorno.'))
         else:
             self.stdout.write(self.style.WARNING('ℹ El usuario "admin" ya existía.'))
 
@@ -54,7 +63,7 @@ class Command(BaseCommand):
             username='juan.activo',
             defaults={'first_name': 'Juan', 'last_name': 'Pérez', 'email': 'juan@fitlife.cl'}
         )
-        user_activo.set_password('socio123')
+        user_activo.set_password(demo_password)
         user_activo.save()
 
         m_activa, _ = Membresia.objects.get_or_create(
@@ -72,7 +81,7 @@ class Command(BaseCommand):
             username='maria.congelada',
             defaults={'first_name': 'María', 'last_name': 'González', 'email': 'maria@fitlife.cl'}
         )
-        user_congelado.set_password('socio123')
+        user_congelado.set_password(demo_password)
         user_congelado.save()
 
         m_congelada, _ = Membresia.objects.get_or_create(
@@ -90,7 +99,7 @@ class Command(BaseCommand):
             username='carlos.vencido',
             defaults={'first_name': 'Carlos', 'last_name': 'Rodríguez', 'email': 'carlos@fitlife.cl'}
         )
-        user_vencido.set_password('socio123')
+        user_vencido.set_password(demo_password)
         user_vencido.save()
 
         m_vencida, _ = Membresia.objects.get_or_create(
@@ -103,7 +112,7 @@ class Command(BaseCommand):
             }
         )
 
-        self.stdout.write(self.style.SUCCESS('✔ 3 Socios creados (clave común "socio123"):'))
+        self.stdout.write(self.style.SUCCESS('✔ 3 Socios de desarrollo creados con la clave definida en el entorno.'))
         self.stdout.write(f'   - [ACTIVA]    {user_activo.username} -> QR UUID: {m_activa.codigo_qr}')
         self.stdout.write(f'   - [CONGELADA] {user_congelado.username} -> QR UUID: {m_congelada.codigo_qr}')
         self.stdout.write(f'   - [VENCIDA]   {user_vencido.username} -> QR UUID: {m_vencida.codigo_qr}')

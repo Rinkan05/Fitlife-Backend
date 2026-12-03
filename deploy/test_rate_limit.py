@@ -1,10 +1,4 @@
-"""
-Script de Prueba de Rate Limiting / Throttling (Amazon API Gateway / Nginx)
-Evaluación N.º 4 - Backend FitLife (Inacap)
-
-Este script realiza una ráfaga concurrente de peticiones HTTP contra un endpoint
-del backend para evidenciar el límite de tasa y la respuesta HTTP 429 Too Many Requests.
-"""
+"""Send a concurrent request burst and report the HTTP status codes observed."""
 
 import sys
 import time
@@ -54,7 +48,7 @@ def test_endpoint(url, request_id):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Prueba de Rate Limiting / Throttling para API Gateway / FitLife"
+        description="Observa las respuestas HTTP de una ráfaga contra un endpoint"
     )
     parser.add_argument(
         "--url",
@@ -77,8 +71,8 @@ def main():
     args = parser.parse_args()
 
     print("=" * 70)
-    print(" FITLIFE BACKEND - PRUEBA DE RATE LIMITING / THROTTLING")
-    print(" Evaluación N.º 4 - Arquitectura AWS API Gateway")
+    print(" FITLIFE BACKEND - PRUEBA DE RESPUESTAS HTTP")
+    print(" Este script no configura ni identifica qué servicio genera cada respuesta.")
     print("=" * 70)
     print(f"[*] Endpoint de prueba: {args.url}")
     print(f"[*] Ráfaga total:       {args.requests} peticiones")
@@ -124,11 +118,10 @@ def main():
     print("=" * 70)
 
     if throttled_count > 0:
-        print("[+] RESULTADO: Se evidenció con éxito el código HTTP 429 Too Many Requests.")
-        print("    El mecanismo de Throttling protegió el backend de sobrecargas.")
+        print("[+] Se observaron respuestas HTTP 429 Too Many Requests.")
+        print("    Confirma en la configuración y logs del servicio qué componente las generó.")
     else:
-        print("[!] NOTA: No se recibieron códigos 429. Verifique que la URL apunte al")
-        print("    Amazon API Gateway con el Usage Plan configurado (ej: 2 req/s, ráfaga 5).")
+        print("[!] No se observaron respuestas HTTP 429 en esta ejecución.")
     print("=" * 70)
 
 

@@ -20,8 +20,7 @@
   * Renovación: `POST https://fitlife-inacap.duckdns.org/api/token/refresh/`
 * **Panel de Administración (Django Admin):**  
   [https://fitlife-inacap.duckdns.org/admin/](https://fitlife-inacap.duckdns.org/admin/)  
-  * **Usuario Administrador:** `admin`  
-  * **Contraseña:** `admin123`
+  * Crea el usuario administrador durante el despliegue con `python manage.py createsuperuser`.
 * **Simulador de Torniquete y Lector QR (Baja Latencia):**  
   [https://fitlife-inacap.duckdns.org/simulador-acceso/](https://fitlife-inacap.duckdns.org/simulador-acceso/)
 * **Control de Aforo en Tiempo Real:**  
@@ -39,12 +38,12 @@
 
 ## 📌 Cumplimiento de Requerimientos del Caso (FitLife)
 
-| Requerimiento del Caso | Implementación Técnica | Estado |
+| Requerimiento del Caso | Implementación Técnica | Estado en el repositorio |
 | :--- | :--- | :---: |
-| **1. CRUD y administración de Planes, Pagos y Estados de Membresía** | Modelos `Plan`, `Pago` y `Membresia` (estados: *Activa*, *Vencida*, *Congelada*). Integración real con **Transbank Webpay Plus** que activa o renueva la membresía automáticamente tras la aprobación bancaria. | ✔ 100% |
-| **2. Validación y registro de acceso físico mediante lectura/simulación QR** | Generación de UUID único por socio. Endpoint de **baja latencia** (`/api/acceso/escanear-qr/`) optimizado con `select_related` y auditoría obligatoria en `RegistroAcceso`. Interfaz interactiva de torniquete con respuesta visual instantánea (Concedido/Denegado) y medición de milisegundos. | ✔ 100% |
-| **3. Reserva de clases con manejo automático de cupos y lista de espera** | Transacciones atómicas (`transaction.atomic`) y bloqueo de fila (`select_for_update`) en PostgreSQL para evitar condiciones de carrera. Paso automático a **Lista de Espera** cuando el cupo está agotado y **promoción automática** al liberarse un cupo. | ✔ 100% |
-| **4. Dashboard de control de aforo en tiempo real** | Tablero en vivo con cálculo de aforo en sala (ventana móvil de permanencia), porcentaje de ocupación respecto a capacidad máxima, ingresos del día y sondeo asíncrono cada 5 segundos vía AJAX. | ✔ 100% |
+| **1. CRUD y administración de Planes, Pagos y Estados de Membresía** | Modelos `Plan`, `Pago` y `Membresia`; integración de código con Transbank Webpay Plus. | Código presente; validación en producción pendiente |
+| **2. Validación y registro de acceso físico mediante lectura/simulación QR** | Endpoint QR, UUID por membresía y registro de accesos. | Código presente; validación con dispositivos físicos pendiente |
+| **3. Reserva de clases con manejo automático de cupos y lista de espera** | Reservas, estados de espera y promoción tras cancelación. | Código presente; validar concurrencia en PostgreSQL |
+| **4. Dashboard de control de aforo en tiempo real** | Vista de métricas de acceso y actualización desde el frontend. | Código presente; despliegue y métricas en vivo pendientes |
 
 ---
 
@@ -104,21 +103,29 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Migraciones y Carga Automática de Datos de Prueba
+### 2. Configurar el entorno y la base de datos
+```bash
+cp .env.example .env
+```
+Edita `.env`: establece una `SECRET_KEY` aleatoria, `DEBUG=True`, `ALLOWED_HOSTS=localhost,127.0.0.1`, los parámetros `DB_*` de una instancia PostgreSQL de desarrollo y las variables `DEMO_ADMIN_PASSWORD` y `DEMO_USER_PASSWORD`. Para RDS en producción, `DB_HOST` debe ser el endpoint RDS y `DB_SSLMODE=require`.
+
+Las variables `DEMO_ADMIN_PASSWORD` y `DEMO_USER_PASSWORD` son solo para desarrollo local; guárdalas en tu `.env` local (ignorado por Git), nunca en el repositorio ni en producción.
+
+### 3. Migraciones y Carga de Datos de Prueba (solo desarrollo)
 ```bash
 python manage.py migrate
 python manage.py poblar_datos
 ```
-> El comando `poblar_datos` crea automáticamente:
-> - Superusuario: `admin` / `admin123`
-> - Socios de prueba (clave: `socio123`):
+> `poblar_datos` exige `DEBUG=True` y toma las contraseñas de las variables de entorno; no se ejecuta en producción. Crea:
+> - Superusuario de desarrollo: `admin` (contraseña definida en `DEMO_ADMIN_PASSWORD`).
+> - Socios de prueba (contraseña definida en `DEMO_USER_PASSWORD`):
 >   - `juan.activo` (Membresía Activa)
 >   - `maria.congelada` (Membresía Congelada)
 >   - `carlos.vencido` (Membresía Vencida)
 > - Clases grupales con cupos limitados para probar la lista de espera.
 > - Planes de entrenamiento.
 
-### 3. Iniciar Servidor de Desarrollo
+### 4. Iniciar Servidor de Desarrollo
 ```bash
 python manage.py runserver
 ```
@@ -135,7 +142,12 @@ Comandos rápidos de aprovisionamiento en la máquina virtual:
 ```bash
 mkdir -p /home/ubuntu/apps && cd /home/ubuntu/apps
 git clone https://github.com/Rinkan05/Fitlife-Backend.git fitlife-backend
-cd fitlife-backend
+cd /home/ubuntu/apps/fitlife-backend
+cp .env.example .env
+nano .env
+```
+Configura en `.env` los valores reales de RDS, `DB_SSLMODE=require`, `SECRET_KEY`, `ALLOWED_HOSTS` y `FRONTEND_ORIGINS` antes de continuar. El aprovisionamiento no carga cuentas de prueba; crea el administrador con `python manage.py createsuperuser`. Luego:
+```bash
 chmod +x deploy/setup_ec2.sh
 ./deploy/setup_ec2.sh
 ```

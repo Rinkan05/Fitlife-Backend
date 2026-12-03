@@ -198,7 +198,16 @@ class RegistroAccesoSerializer(serializers.ModelSerializer):
             'acceso_concedido',
             'motivo',
         ]
-        read_only_fields = '__all__'
+        read_only_fields = (
+            'id',
+            'membresia',
+            'socio_username',
+            'socio_nombre',
+            'plan_nombre',
+            'fecha_hora',
+            'acceso_concedido',
+            'motivo',
+        )
 
     def get_socio_nombre(self, obj):
         user = obj.membresia.usuario

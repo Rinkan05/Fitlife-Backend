@@ -601,15 +601,38 @@ class MembresiaViewSet(viewsets.ModelViewSet):
     queryset = Membresia.objects.select_related('usuario', 'plan').all()
     serializer_class = MembresiaSerializer
 
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [IsAuthenticated()]
+        return [IsAdminUser()]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(usuario=self.request.user)
+
 
 class ClaseGrupalViewSet(viewsets.ModelViewSet):
     queryset = ClaseGrupal.objects.all().order_by('fecha_hora')
     serializer_class = ClaseGrupalSerializer
 
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [AllowAny()]
+        return [IsAdminUser()]
+
 
 class ReservaViewSet(viewsets.ModelViewSet):
     queryset = Reserva.objects.select_related('usuario', 'clase').all()
     serializer_class = ReservaSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(usuario=self.request.user)
 
     def perform_create(self, serializer):
         clase = serializer.validated_data['clase']
@@ -621,6 +644,13 @@ class ReservaViewSet(viewsets.ModelViewSet):
 class RegistroAccesoViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = RegistroAcceso.objects.select_related('membresia__usuario', 'membresia__plan').order_by('-fecha_hora')
     serializer_class = RegistroAccesoSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(membresia__usuario=self.request.user)
 
 
 # ==============================================================================

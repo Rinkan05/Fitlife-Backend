@@ -1,8 +1,12 @@
 from django.contrib.auth.models import User
+from django.core.management import call_command, CommandError
 from django.test import TestCase
+from django.test.utils import override_settings
 from rest_framework.test import APIClient
+from unittest.mock import patch
+import os
 
-from .models import Membresia, Plan
+from .models import ClaseGrupal, Membresia, Plan, RegistroAcceso, Reserva
 
 
 class PlanApiCrudTests(TestCase):
@@ -133,3 +137,90 @@ class UsuarioApiCrudTests(TestCase):
         response = self.client.delete(f'{self.url}{member_with_history.id}/')
         self.assertEqual(response.status_code, 400)
         self.assertTrue(User.objects.filter(pk=member_with_history.pk).exists())
+
+
+class PrivateApiDataTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.member = User.objects.create_user(username='private-member', password='pass')
+        self.other_member = User.objects.create_user(username='other-member', password='pass')
+        self.admin = User.objects.create_user(username='private-admin', password='pass', is_staff=True)
+        self.plan = Plan.objects.create(nombre='Mensual', precio='10000.00', duracion_dias=30)
+        from django.utils import timezone
+
+        self.membership = Membresia.objects.create(
+            usuario=self.member,
+            plan=self.plan,
+            fecha_inicio=timezone.localdate(),
+            fecha_fin=timezone.localdate(),
+        )
+        self.other_membership = Membresia.objects.create(
+            usuario=self.other_member,
+            plan=self.plan,
+            fecha_inicio=timezone.localdate(),
+            fecha_fin=timezone.localdate(),
+        )
+        self.clase = ClaseGrupal.objects.create(
+            nombre='Yoga',
+            instructor='Instructor',
+            fecha_hora=timezone.now(),
+            cupo_maximo=10,
+        )
+        self.reserva = Reserva.objects.create(usuario=self.member, clase=self.clase)
+        self.other_reserva = Reserva.objects.create(usuario=self.other_member, clase=self.clase)
+        self.registro = RegistroAcceso.objects.create(membresia=self.membership, acceso_concedido=True)
+        self.other_registro = RegistroAcceso.objects.create(
+            membresia=self.other_membership,
+            acceso_concedido=True,
+        )
+
+    def test_member_reads_only_their_own_memberships_reservations_and_access_logs(self):
+        self.client.force_authenticate(user=self.member)
+
+        membership_response = self.client.get('/api/membresias/')
+        self.assertEqual(membership_response.status_code, 200)
+        self.assertEqual([item['id'] for item in membership_response.data], [self.membership.id])
+
+        reservation_response = self.client.get('/api/reservas/')
+        self.assertEqual(reservation_response.status_code, 200)
+        self.assertEqual([item['id'] for item in reservation_response.data], [self.reserva.id])
+
+        access_response = self.client.get('/api/registros-acceso/')
+        self.assertEqual(access_response.status_code, 200)
+        self.assertEqual([item['id'] for item in access_response.data], [self.registro.id])
+
+    def test_members_cannot_write_memberships_or_schedule_classes(self):
+        self.client.force_authenticate(user=self.member)
+        response = self.client.post('/api/membresias/', {}, format='json')
+        self.assertEqual(response.status_code, 403)
+
+        response = self.client.post('/api/clases/', {
+            'nombre': 'Spinning',
+            'instructor': 'Instructor',
+            'fecha_hora': '2026-12-03T10:00:00Z',
+            'cupo_maximo': 10,
+        }, format='json')
+        self.assertEqual(response.status_code, 403)
+
+        response = self.client.get('/api/clases/')
+        self.assertEqual(response.status_code, 200)
+
+    def test_private_api_lists_require_authentication(self):
+        response = APIClient().get('/api/membresias/')
+        self.assertIn(response.status_code, (401, 403))
+
+        response = APIClient().get('/api/reservas/')
+        self.assertIn(response.status_code, (401, 403))
+
+
+class SeedCommandSafetyTests(TestCase):
+    @override_settings(DEBUG=False)
+    def test_seed_command_is_disabled_outside_debug(self):
+        with self.assertRaises(CommandError):
+            call_command('poblar_datos')
+
+    @override_settings(DEBUG=True)
+    @patch.dict(os.environ, {'DEMO_ADMIN_PASSWORD': '', 'DEMO_USER_PASSWORD': ''})
+    def test_seed_command_requires_demo_passwords(self):
+        with self.assertRaises(CommandError):
+            call_command('poblar_datos')

@@ -85,28 +85,15 @@
                         Obtenga un Access Token (2h) y Refresh Token (7d) enviando credenciales a <code>/api/token/</code>.
                     </p>
 
-                    <!-- PRESET USUARIOS -->
-                    <div class="mb-3">
-                        <label class="form-label small fw-bold text-secondary">Cargar credenciales de prueba:</label>
-                        <div class="d-flex flex-wrap gap-1">
-                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="setCredentials('admin','admin123')">
-                                <i class="bi bi-person-fill-gear"></i> admin
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-success" onclick="setCredentials('juan.activo','socio123')">
-                                <i class="bi bi-person-check-fill"></i> juan.activo
-                            </button>
-                        </div>
-                    </div>
-
                     <!-- FORMULARIO LOGIN -->
                     <div class="row g-2 mb-3">
                         <div class="col-sm-6">
                             <label class="form-label small fw-semibold">Usuario:</label>
-                            <input type="text" id="jwtUsername" class="form-control form-control-sm" value="admin">
+                            <input type="text" id="jwtUsername" class="form-control form-control-sm" autocomplete="username">
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label small fw-semibold">Contraseña:</label>
-                            <input type="password" id="jwtPassword" class="form-control form-control-sm" value="admin123">
+                            <input type="password" id="jwtPassword" class="form-control form-control-sm" autocomplete="current-password">
                         </div>
                     </div>
 
@@ -261,8 +248,8 @@
                     <div class="border rounded p-3 h-100 bg-light">
                         <h6 class="fw-bold text-success"><i class="bi bi-shield-check"></i> Rate Limiting – API Gateway</h6>
                         <p class="small text-muted mb-0">
-                            El API Gateway tiene configurado <strong>Burst=5, Rate=2 req/s</strong>. Al superar el límite,
-                            el cliente recibe <code>429 Too Many Requests</code>, protegiendo el backend de ataques DDoS.
+                            Los límites de tasa deben configurarse y verificarse en el API Gateway de AWS. Una respuesta
+                            <code>429 Too Many Requests</code> debe confirmarse en sus logs antes de atribuirla al Gateway.
                         </p>
                     </div>
                 </div>
@@ -288,11 +275,6 @@
     const API_BASE = () => document.getElementById('baseUrlSelect').value;
     let globalAccessToken = '';
     let globalRefreshToken = '';
-
-    function setCredentials(user, pass) {
-        document.getElementById('jwtUsername').value = user;
-        document.getElementById('jwtPassword').value = pass;
-    }
 
     function copiarTexto(elementId) {
         const text = document.getElementById(elementId).innerText;

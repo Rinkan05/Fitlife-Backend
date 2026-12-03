@@ -52,15 +52,16 @@ ssh -i "fitlife-key.pem" ubuntu@<TU_IP_PUBLICA_EC2>
 Una vez dentro de la terminal de Ubuntu:
 
 ```bash
-cd /home/ubuntu
+mkdir -p /home/ubuntu/apps
+cd /home/ubuntu/apps
 git clone <URL_DE_TU_REPOSITORIO_GIT> fitlife-backend
-cd fitlife-backend
+cd /home/ubuntu/apps/fitlife-backend
 
 # Dar permisos de ejecución a los scripts
 chmod +x deploy/setup_ec2.sh
 chmod +x deploy/duckdns_update.sh
 
-# Ejecutar el aprovisionamiento automatizado (PostgreSQL, Nginx, Gunicorn, Python)
+# Ejecutar el aprovisionamiento automatizado (Django/Gunicorn, Nginx y conexión configurada a PostgreSQL/RDS)
 ./deploy/setup_ec2.sh
 ```
 
@@ -101,9 +102,10 @@ ALLOWED_HOSTS=localhost,127.0.0.1,fitlife-gym.duckdns.org,<TU_IP_PUBLICA_EC2>
 
 DB_NAME=fitlife_db
 DB_USER=fitlife_user
-DB_PASSWORD=Inacap.2030
-DB_HOST=localhost
+DB_PASSWORD=REEMPLAZAR_POR_LA_CLAVE_DE_RDS
+DB_HOST=TU_ENDPOINT_RDS
 DB_PORT=5432
+DB_SSLMODE=require
 
 # Orígenes web autorizados para consumir la API (separados por coma)
 FRONTEND_ORIGINS=https://fitlife-web.duckdns.org
@@ -127,7 +129,7 @@ python manage.py migrate --noinput
 sudo systemctl restart fitlife
 ```
 
-El frontend desacoplado se despliega aparte: publica el contenido de `deploy/frontend` en el document root de Nginx de la instancia frontend. La URL de API Gateway que usa debe ser la correcta para el backend y ese Gateway debe permitir por CORS el origen HTTPS del frontend.
+El frontend desacoplado se despliega aparte: publica el contenido de `deploy/frontend` en el document root de Nginx de la instancia frontend. Configura la URL correcta de API Gateway y permite el origen HTTPS del frontend en CORS tanto en Django como en el Gateway. Después del despliegue, crea la cuenta administrativa con `python manage.py createsuperuser`; el script no carga usuarios de demostración.
 
 ---
 
