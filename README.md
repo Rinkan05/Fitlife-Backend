@@ -76,6 +76,16 @@
 - La guía paso a paso basada en la **Receta AWS de INACAP** se encuentra documentada en:
   👉 [`deploy/RECETA_AWS_FITLIFE.md`](deploy/RECETA_AWS_FITLIFE.md)
 
+### 6. Frontend, API y persistencia en PostgreSQL/RDS
+
+El frontend desacoplado (`deploy/frontend`) envía sus operaciones a la URL de API Gateway configurada en `deploy/frontend/js/api.js`. Django/DRF recibe las solicitudes autenticadas con JWT y persiste planes y usuarios usando PostgreSQL. La configuración de la base de datos se lee de variables de entorno; el navegador nunca se conecta directamente a RDS.
+
+- La administración de planes está en `deploy/frontend/planes.html`; las escrituras requieren una cuenta con permisos de staff.
+- La administración de usuarios está en `deploy/frontend/usuarios.html`, enlazada desde la navegación del administrador. Las contraseñas se validan y almacenan usando el hash de Django; no se devuelven en la API. Solo staff puede usar `/api/usuarios/`.
+- Para que los cambios lleguen a RDS, configura en el backend `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` (endpoint DNS de RDS) y `DB_PORT`. Configura además `FRONTEND_ORIGINS` con el origen HTTPS real del sitio frontend, sin rutas ni barras finales.
+- En AWS, permite TCP/5432 en el security group de RDS **solo desde el security group del backend**. No expongas PostgreSQL al frontend ni a Internet.
+- Tras desplegar backend, aplica `python manage.py migrate --noinput` y reinicia Gunicorn. Despliega también la carpeta `deploy/frontend` en el servidor estático frontend. El endpoint de API Gateway debe dirigir esas rutas al backend y permitir el origen del frontend en su configuración CORS.
+
 ---
 
 ## 🚀 Instrucciones de Ejecución Local

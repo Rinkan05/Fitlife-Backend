@@ -177,6 +177,15 @@ function initFitLifeLayout(activePage = '') {
         { id: 'api_cliente', href: 'api_cliente.html', icon: 'bi-code-slash', label: 'Consola API & JWT', extraClass: 'text-warning fw-bold' },
     ];
 
+    if (username === 'admin') {
+        navLinks.splice(navLinks.length - 1, 0, {
+            id: 'usuarios',
+            href: 'usuarios.html',
+            icon: 'bi-people',
+            label: 'Usuarios',
+        });
+    }
+
     if (navHost) {
         const linksHtml = navLinks
             .map(

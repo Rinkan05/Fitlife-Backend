@@ -52,12 +52,13 @@ INSTALLED_APPS = [
 ]
 
 CORS_ALLOWED_ORIGINS = [
-    'https://fitlife-web.duckdns.org',
-    'http://54.165.110.204',
-    'http://98.93.244.205',
-    'https://fitlife-inacap.duckdns.org',
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
+    origin.strip().rstrip('/')
+    for origin in os.environ.get(
+        'FRONTEND_ORIGINS',
+        'https://fitlife-web.duckdns.org,http://54.165.110.204,http://98.93.244.205,'
+        'https://fitlife-inacap.duckdns.org,http://localhost:3000,http://127.0.0.1:3000',
+    ).split(',')
+    if origin.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
 

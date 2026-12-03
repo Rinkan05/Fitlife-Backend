@@ -104,12 +104,30 @@ DB_USER=fitlife_user
 DB_PASSWORD=Inacap.2030
 DB_HOST=localhost
 DB_PORT=5432
+
+# Orígenes web autorizados para consumir la API (separados por coma)
+FRONTEND_ORIGINS=https://fitlife-web.duckdns.org
 ```
 
 Reinicia el servicio Gunicorn:
 ```bash
 sudo systemctl restart fitlife
 ```
+
+### Base de datos AWS RDS
+
+Si PostgreSQL está en RDS en vez de instalado en la instancia backend, define `DB_HOST` con el endpoint DNS de RDS (sin `https://`) y completa `DB_NAME`, `DB_USER`, `DB_PASSWORD` y `DB_PORT` con los valores reales. Mantén esos secretos únicamente en `.env`; nunca los subas al repositorio. En el security group de RDS, permite el puerto `5432` solo desde el security group de la instancia backend. El frontend debe comunicarse únicamente con la API de Django/API Gateway, nunca con RDS.
+
+Después de actualizar el backend, ejecuta las migraciones y reinicia el servicio:
+
+```bash
+cd /home/ubuntu/apps/fitlife-backend
+source venv/bin/activate
+python manage.py migrate --noinput
+sudo systemctl restart fitlife
+```
+
+El frontend desacoplado se despliega aparte: publica el contenido de `deploy/frontend` en el document root de Nginx de la instancia frontend. La URL de API Gateway que usa debe ser la correcta para el backend y ese Gateway debe permitir por CORS el origen HTTPS del frontend.
 
 ---
 

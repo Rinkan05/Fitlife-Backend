@@ -2,6 +2,7 @@ import time
 from datetime import timedelta
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
@@ -21,6 +22,7 @@ from .models import Plan, Membresia, ClaseGrupal, Reserva, RegistroAcceso, Pago
 from .webpay_service import WebpayService
 from .serializers import (
     PlanSerializer,
+    UsuarioAdminSerializer,
     MembresiaSerializer,
     ClaseGrupalSerializer,
     ReservaSerializer,
@@ -576,6 +578,25 @@ class PlanViewSet(viewsets.ModelViewSet):
             )
 
 
+class UsuarioViewSet(viewsets.ModelViewSet):
+    queryset = User.objects.exclude(is_superuser=True).order_by('username')
+    serializer_class = UsuarioAdminSerializer
+    permission_classes = [IsAdminUser]
+
+    def perform_destroy(self, instance):
+        if instance.pk == self.request.user.pk or instance.is_staff or instance.is_superuser:
+            raise ValidationError({'detail': 'No se puede eliminar la cuenta propia ni una cuenta administradora.'})
+        if (
+            Membresia.objects.filter(usuario=instance).exists()
+            or Pago.objects.filter(usuario=instance).exists()
+            or Reserva.objects.filter(usuario=instance).exists()
+        ):
+            raise ValidationError(
+                {'detail': 'No se puede eliminar un usuario con membresías, pagos o reservas asociados.'}
+            )
+        instance.delete()
+
+
 class MembresiaViewSet(viewsets.ModelViewSet):
     queryset = Membresia.objects.select_related('usuario', 'plan').all()
     serializer_class = MembresiaSerializer
@@ -634,6 +655,7 @@ def api_root_view(request):
             'jwt_token': '/api/token/',
             'jwt_refresh': '/api/token/refresh/',
             'planes': '/api/planes/',
+            'usuarios': '/api/usuarios/',
             'clases': '/api/clases/',
             'membresias': '/api/membresias/',
             'reservas': '/api/reservas/',

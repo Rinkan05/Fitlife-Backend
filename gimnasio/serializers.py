@@ -1,5 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from .models import Plan, Membresia, ClaseGrupal, Reserva, RegistroAcceso
 
@@ -29,6 +31,40 @@ class PlanSerializer(serializers.ModelSerializer):
         if value <= 0:
             raise serializers.ValidationError('La duración debe ser de al menos un día.')
         return value
+
+
+class UsuarioAdminSerializer(serializers.ModelSerializer):
+    """Serializer administrativo; nunca expone ni acepta contraseñas en lectura."""
+    password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
+
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'is_active', 'is_staff', 'password']
+        read_only_fields = ['id', 'is_staff']
+
+    def validate_password(self, value):
+        try:
+            validate_password(value, user=self.instance)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages)
+        return value
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get('password'):
+            raise serializers.ValidationError({'password': 'La contraseña es obligatoria para crear un usuario.'})
+        return attrs
+
+    def create(self, validated_data):
+        password = validated_data.pop('password')
+        return User.objects.create_user(password=password, **validated_data)
+
+    def update(self, instance, validated_data):
+        password = validated_data.pop('password', None)
+        instance = super().update(instance, validated_data)
+        if password:
+            instance.set_password(password)
+            instance.save(update_fields=['password'])
+        return instance
 
 
 class MembresiaSerializer(serializers.ModelSerializer):
