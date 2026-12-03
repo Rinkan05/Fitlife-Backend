@@ -1,9 +1,14 @@
 // ============================================================================
 // FitLife Frontend Desacoplado - Capa Compartida API Gateway & JWT
 // ============================================================================
+const isLocalFitLife = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 const FITLIFE_CONFIG = {
-    API_GATEWAY_URL: 'https://957bra09p9.execute-api.us-east-1.amazonaws.com',
-    BACKEND_DIRECT_URL: 'https://fitlife-inacap.duckdns.org',
+    API_GATEWAY_URL: isLocalFitLife
+        ? 'http://127.0.0.1:8000'
+        : 'https://957bra09p9.execute-api.us-east-1.amazonaws.com',
+    BACKEND_DIRECT_URL: isLocalFitLife
+        ? 'http://127.0.0.1:8000'
+        : 'https://fitlife-inacap.duckdns.org',
     TOKEN_KEYS: {
         ACCESS: 'fitlife_access_token',
         REFRESH: 'fitlife_refresh_token',

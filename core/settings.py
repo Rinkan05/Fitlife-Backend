@@ -8,11 +8,12 @@ from pathlib import Path
 import os
 from django.core.exceptions import ImproperlyConfigured
 
-try:    
-    from dotenv import load_dotenv
-    load_dotenv(Path(__file__).resolve().parent.parent / '.env')
-except ImportError:
-    pass
+if os.environ.get('DJANGO_SETTINGS_MODULE') != 'core.settings_staging':
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(Path(__file__).resolve().parent.parent / '.env')
+    except ImportError:
+        pass
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
