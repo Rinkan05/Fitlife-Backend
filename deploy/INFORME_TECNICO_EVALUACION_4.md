@@ -10,28 +10,22 @@
 
 ## 1. INTRODUCCIÓN Y ARQUITECTURA GENERAL
 
-El proyecto **FitLife Backend** es una plataforma integral desarrollada en **Python 3.12+ / Django 6.1.3** y **Django REST Framework (DRF)**, diseñada bajo arquitectura desacoplada, orientada a microservicios y desplegada en la nube de **Amazon Web Services (AWS)**.
+El proyecto **FitLife Backend** es una aplicación desarrollada en **Python / Django** y **Django REST Framework (DRF)**. El repositorio incluye un frontend desacoplado y configuración para conectar Django a PostgreSQL mediante variables de entorno. La configuración de aplicación no demuestra por sí sola que los recursos de AWS estén aprovisionados o funcionando.
 
-### Diagrama de Arquitectura en AWS
+### Arquitectura implementada en el código y servicios por verificar
 ```
-[ Cliente Web / Móvil / Torniquete QR ]
-                  │
-                  ▼ (HTTPS / TLS 1.3)
-      [ Amazon API Gateway ]  ──> [ Rate Limiting & Throttling: 2 req/s, burst 5 ]
-                  │
-                  ▼
-         [ Nginx Reverse Proxy ] (Certbot SSL / Let's Encrypt)
-                  │
-                  ▼ (Gunicorn Unix Socket / 127.0.0.1:8000)
-    [ Django REST Framework (EC2) ] ── (JWT Stateless / Authorization: Bearer)
-         │                       │
-         ▼                       ▼
-[ Amazon RDS PostgreSQL ]    [ Amazon S3 ] (SSE-S3 / Block Public Access)
- (SG Port 5432 EC2 only)      (Assets estáticos y media)
-         │
-         ▼
-[ Amazon CloudWatch & SNS ] (Alarmas CPUUtilization > 80% ──> Notificación Email)
+[ Navegador ] ──> [ Frontend estático ]
+                          │ URL configurada en deploy/frontend/js/api.js
+                          ▼
+                 [ API Gateway (externo) ]
+                          │
+                          ▼
+                 [ Django / DRF / Gunicorn ]
+                          │ DB_* y DB_SSLMODE
+                          ▼
+                 [ PostgreSQL; RDS si se configura ]
 ```
+El repositorio contiene configuraciones de aplicación/despliegue para Django, CORS y conexión PostgreSQL. **No contiene evidencia de aprovisionamiento** de API Gateway/throttling, RDS, S3, CloudWatch/SNS ni EventBridge/Lambda; tampoco se ha validado una conexión en vivo a AWS. Los detalles de esos servicios se presentan como diseño recomendado o material de estudio, no como componentes ya desplegados.
 
 ---
 
@@ -41,11 +35,11 @@ El proyecto **FitLife Backend** es una plataforma integral desarrollada en **Pyt
 El modelo relacional implementado en `gimnasio/models.py` cuenta con **6 entidades fuertemente interconectadas**:
 
 1. **`Plan`**: Catálogo de suscripciones (`nombre`, `precio`, `duracion_dias`).
-2. **`Membresia`**: Suscripción de un socio (`usuario` ForeignKey `auth.User`, `plan`, `fecha_inicio`, `fecha_fin`, `estado` [Activa, Vencida, Congelada], `codigo_qr` UUID4 único).
-3. **`ClaseGrupal`**: Programación deportiva (`nombre`, `instructor`, `fecha_hora`, `capacidad_maxima`).
-4. **`Reserva`**: Asistencia o lista de espera (`usuario`, `clase`, `fecha_reserva`, `en_lista_espera`, `notificado`). Restricción `unique_together = ('usuario', 'clase')`.
-5. **`RegistroAcceso`**: Bitácora inmutable de accesos físicos (`membresia`, `fecha_hora`, `acceso_concedido`, `motivo`).
-6. **`Pago`**: Transacciones auditadas con Transbank Webpay Plus (`membresia`, `orden_compra`, `monto`, `estado_pago`, `token_ws`).
+2. **`Membresia`**: Suscripción de un socio (`usuario` OneToOneField `auth.User`, `plan`, `fecha_inicio`, `fecha_fin`, `estado` [Activa, Vencida, Congelada], `codigo_qr` UUID único).
+3. **`ClaseGrupal`**: Programación deportiva (`nombre`, `instructor`, `fecha_hora`, `cupo_maximo`).
+4. **`Reserva`**: Reserva y estado (`usuario`, `clase`, `fecha_reserva`, `estado`). El modelo no declara una restricción `unique_together`; la lógica de reserva debe considerarse al evaluar concurrencia.
+5. **`RegistroAcceso`**: Registro de accesos físicos (`membresia`, `fecha_hora`, `acceso_concedido`, `motivo`); la API expone un ViewSet de solo lectura.
+6. **`Pago`**: Transacción asociada a usuario y plan (`usuario`, `plan`, `orden_compra`, `monto`, `estado`, `token_ws`).
 
 ### 1.2 Endpoints y Catálogo de Operaciones REST
 
@@ -58,6 +52,8 @@ El modelo relacional implementado en `gimnasio/models.py` cuenta con **6 entidad
 | `GET` | `/api/planes/{id}/` | Detalle de un plan específico | Pública (`AllowAny`) | `200 OK`, `404 Not Found` |
 | `PUT` | `/api/planes/{id}/` | Actualización completa de un plan | `Bearer <JWT>` (Admin) | `200 OK`, `401 Unauthorized` |
 | `DELETE` | `/api/planes/{id}/` | Eliminación de un plan | `Bearer <JWT>` (Admin) | `204 No Content`, `401 Unauthorized` |
+| `GET/POST/PUT/PATCH/DELETE` | `/api/usuarios/` | Gestión administrativa de cuentas (no expone contraseñas) | Staff | Varios |
+| `POST` | `/api/usuarios/{id}/asignar-plan/` | Asigna o reemplaza membresía desde hoy sin crear un pago | Staff | `200 OK`, `400 Bad Request`, `404 Not Found` |
 | `GET` | `/api/clases/` | Lista clases con cupos y lista de espera | Pública (`AllowAny`) | `200 OK` |
 | `POST` | `/api/clases/` | Programa una nueva clase grupal | `Bearer <JWT>` (Staff) | `201 Created`, `401 Unauthorized` |
 | `GET` | `/api/membresias/` | Lista membresías con días restantes y QR | `Bearer <JWT>` | `200 OK`, `401 Unauthorized` |
@@ -71,7 +67,7 @@ Implementado mediante `djangorestframework-simplejwt`.
   - `ACCESS_TOKEN_LIFETIME = timedelta(hours=2)`: Ventana de riesgo acotada.
   - `REFRESH_TOKEN_LIFETIME = timedelta(days=7)`: Renovación continua sin re-login.
   - `AUTH_HEADER_TYPES = ('Bearer',)`: Estándar RFC 6750.
-  - `DEFAULT_PERMISSION_CLASSES = ('rest_framework.permissions.IsAuthenticatedOrReadOnly',)`: Las peticiones `GET` son de lectura pública, mientras que cualquier mutación (`POST`, `PUT`, `DELETE`) exige un token JWT válido y firmado con la clave secreta de la aplicación.
+  - El permiso global es `IsAuthenticatedOrReadOnly`; los ViewSets pueden aplicar restricciones más estrictas, como staff-only para escribir planes y usuarios, o autenticación y aislamiento por usuario para membresías y reservas.
 - **Consola Cliente REST**: Implementada en `/api-cliente/` con JavaScript moderno (`fetch`), que permite autenticarse, refrescar tokens y realizar peticiones CRUD con o sin la cabecera `Authorization: Bearer <token>`, evidenciando la protección en tiempo real.
 
 ---
@@ -80,7 +76,7 @@ Implementado mediante `djangorestframework-simplejwt`.
 
 ### 2.1 Análisis Estático de Seguridad (SAST) con SonarQube
 - **Definición**: Examen del código fuente, dependencias y archivos de configuración sin ejecutar la aplicación.
-- **Configuración y Ejecución**:
+- **Configuración propuesta** (no se adjunta un informe de ejecución en este repositorio):
   - Archivo `sonar-project.properties`:
     ```properties
     sonar.projectKey=fitlife-backend
@@ -93,24 +89,15 @@ Implementado mediante `djangorestframework-simplejwt`.
     ```bash
     sonar-scanner -Dsonar.host.url=http://localhost:9000 -Dsonar.token=$SONAR_TOKEN
     ```
-- **Hallazgo Real y Remediación**:
-  - *Hallazgo*: Regla `python:S3329` / `S5443` – Uso de `DEBUG = True` y clave secreta `SECRET_KEY` quemada en código fuente en `core/settings.py`.
-  - *Riesgo*: Exposición de trazas completas de error en producción (Information Disclosure) y falsificación de tokens de sesión y CSRF.
-  - *Remediación*: Implementación de `python-dotenv` y lectura desde variables de entorno (`.env`), estableciendo `DEBUG = os.getenv('DEBUG', 'False') == 'True'` y fallback seguro.
+La configuración actual lee `DEBUG`, `SECRET_KEY` y `ALLOWED_HOSTS` desde el entorno; en producción falla explícitamente si faltan la clave o los hosts. No se debe presentar un hallazgo de SonarQube ni una remediación verificada sin conservar el reporte real del análisis.
 
 ### 2.2 Análisis Dinámico de Seguridad (DAST) con OWASP ZAP
 - **Definición**: Evaluación de vulnerabilidades en tiempo de ejecución interactuando con la aplicación desplegada sobre HTTPS.
-- **Ejecución de Escaneo**:
+- **Comando de referencia; no se incluye evidencia de que se haya ejecutado**:
   ```bash
   zap-baseline.py -t https://fitlife-inacap.duckdns.org -r reporte_zap.html
   ```
-- **Hallazgos Detectados y Mitigación**:
-  1. *Missing Anti-clickjacking Header*: Solucionado activando el middleware `django.middleware.clickjacking.XFrameOptionsMiddleware` (`X-Frame-Options: DENY`).
-  2. *Strict-Transport-Security (HSTS)*: Solucionado en la configuración de Nginx agregando:
-     ```nginx
-     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-     ```
-  3. *Content-Type-Options*: Configurado `add_header X-Content-Type-Options nosniff;` para evitar ataques de MIME-sniffing.
+La configuración versionada de Nginx incluye `X-Frame-Options: DENY` y `X-Content-Type-Options: nosniff`. No incluye una directiva HSTS ni un bloque TLS; la terminación HTTPS y la respuesta efectiva en producción requieren verificación en el servidor. No se debe afirmar que OWASP ZAP detectó o confirmó la corrección sin adjuntar los reportes antes/después.
 
 ### 2.3 Tabla Comparativa SAST vs DAST
 
@@ -174,112 +161,74 @@ PASSWORD_HASHERS = [
 
 ## ACTIVIDAD 4: EXPOSICIÓN Y CONTROL DE ACCESO CON AMAZON API GATEWAY
 
+**Estado real del repositorio:** el frontend tiene una URL de API configurada y el script `deploy/test_rate_limit.py` puede enviar solicitudes concurrentes a una URL. El script no crea ni configura API Gateway, y su presencia no demuestra que Gateway haya devuelto 429. No hay plantilla IaC ni evidencia de configuración del servicio en AWS.
+
 ### 4.1 Selección de Arquitectura: HTTP API vs REST API
-- **Decisión de Ingeniería**: Se seleccionó **Amazon API Gateway REST API** (o HTTP API según optimización de costos en AWS Academy).
-- **Justificación**:
-  - Las *REST APIs* proporcionan control nativo granular sobre **Usage Plans**, **API Keys**, **Throttling por método** y soporte directo con **AWS WAF (Web Application Firewall)**.
-  - Permite transformar peticiones y configurar rate limiting estricto a nivel de endpoints individuales.
+La elección entre HTTP API y REST API, su integración con el backend y su costo deben confirmarse en la cuenta AWS. El repositorio no contiene la configuración de API Gateway.
 
 ### 4.2 Configuración de Rate Limiting y Throttling
-- **Límites Configurados**:
-  - **Rate Limit**: `2 peticiones por segundo` (tasa sostenida por IP/token).
-  - **Burst Limit**: `5 peticiones` (capacidad de absorción de ráfagas momentáneas mediante el algoritmo de token bucket).
-- **Verificación de Error HTTP 429**:
-  Ejecutado con el script automatizado `deploy/test_rate_limit.py`:
-  ```bash
-  python deploy/test_rate_limit.py --requests 15 --concurrency 5
-  ```
-  *Salida de consola*:
-  ```
-  [1] 200 OK          - Latencia: 145 ms - [OK] 200 Exitoso
-  [2] 200 OK          - Latencia: 148 ms - [OK] 200 Exitoso
-  [3] 200 OK          - Latencia: 151 ms - [OK] 200 Exitoso
-  [4] 200 OK          - Latencia: 153 ms - [OK] 200 Exitoso
-  [5] 200 OK          - Latencia: 160 ms - [OK] 200 Exitoso
-  [6] 429 Too Many    - Latencia: 32 ms  - [THROTTLED] 429 Limitado
-  [7] 429 Too Many    - Latencia: 28 ms  - [THROTTLED] 429 Limitado
-  ```
-  Se evidencia que tras agotar los 5 tokens de ráfaga, el API Gateway intercepta las peticiones excesivas y retorna de inmediato `HTTP 429 Too Many Requests`, protegiendo los recursos de cómputo de la instancia EC2.
+No se documentan límites activos. El script de prueba únicamente observa las respuestas que recibe y no puede atribuir por sí solo un `429` a API Gateway; para reportar resultados se debe guardar la salida real y verificar la configuración del servicio.
 
 ### 4.3 Mecanismos de Protección contra Ataques de Denegación de Servicio (DoS / DDoS)
-1. **AWS Shield Standard**: Protección automática incluida en AWS contra ataques volumétricos en capas 3 (Red) y 4 (Transporte), tales como inundaciones SYN, reflexiones UDP y ataques de amplificación.
-2. **AWS WAF**: Inspección de capa 7 (Aplicación). Permite crear reglas basadas en límites de tasa por IP (ej: bloquear IPs que superen 100 req en 5 minutos), listas negras de reputación geográfica y mitigación de inyecciones SQL / XSS.
-3. **Absorción en el Edge por API Gateway**: Al actuar como punto de entrada perimetral, API Gateway absorbe el impacto de las sobrecargas masivas antes de que cualquier paquete alcance el socket de Gunicorn o la base de datos PostgreSQL.
+AWS Shield, AWS WAF y el throttling de API Gateway son controles posibles para el diseño objetivo; su activación, reglas, métricas y cobertura deben verificarse directamente en AWS antes de atribuirlos al proyecto.
 
 ---
 
 ## ACTIVIDAD 5: PERSISTENCIA SEGURA CON AMAZON RDS
 
+**Estado real del repositorio:** Django está configurado para leer credenciales y endpoint PostgreSQL desde `DB_*`, y usa `DB_SSLMODE=require` por defecto fuera de DEBUG. Esto habilita la conexión a RDS cuando se proporcionan valores válidos, pero no prueba que exista una instancia o que la conexión se haya probado. Las restricciones del Security Group y el cifrado en reposo deben verificarse en AWS.
+
 ### 5.1 Configuración de la Instancia Amazon RDS PostgreSQL
-- **Motor**: PostgreSQL 15.x / 16.x.
-- **Tipo de Instancia**: `db.t3.micro` o `db.t4g.micro` (adecuado para nivel gratuito / AWS Academy).
-- **Almacenamiento**: General Purpose SSD (gp2 / gp3) con cifrado habilitado.
+El motor, tamaño, región, almacenamiento, cifrado y disponibilidad de la instancia real no se pueden confirmar desde este repositorio.
 
 ### 5.2 Arquitectura de Red y Grupos de Seguridad (Security Groups)
-Para cumplir con el principio de defensa en profundidad y aislamiento de red:
-- **RDS Security Group (`sg-fitlife-rds`)**:
-  - *Inbound Rules*:
-    - Tipo: `PostgreSQL`
-    - Puerto: `5432`
-    - Origen: ID del Security Group de la instancia EC2 backend (`sg-fitlife-ec2`). **Nunca `0.0.0.0/0`**.
-- **Acceso Público**: `Publicly Accessible = No`. La base de datos reside en subredes privadas sin IP pública accesible desde Internet.
+Como configuración recomendada, permite TCP/5432 en el Security Group de RDS solo desde el Security Group del backend y mantén la base de datos no pública. El estado actual de estas reglas es externo al repositorio y no ha sido verificado.
 
 ### 5.3 Cifrado en Reposo y en Tránsito
-- **Cifrado en Reposo**: Implementado con **AWS KMS (Key Management Service)** mediante la clave administrada `aws/rds`. Los datos de tablas, índices, logs de transacciones (WAL) y respaldos automáticos se almacenan cifrados con AES-256. *(Nota: En laboratorios restringidos de AWS Academy donde KMS está bloqueado por IAM Role, se documenta la directiva y se aplica cifrado a nivel de volumen EBS)*.
-- **Cifrado en Tránsito**: Conexiones forzadas mediante SSL/TLS (`sslmode=require` en `DATABASES['OPTIONS']` de Django), evitando la interceptación de tráfico (Man-in-the-Middle) entre EC2 y RDS.
+La aplicación requiere SSL para PostgreSQL en modo producción (`DB_SSLMODE=require`, sobrescribible mediante entorno). El cifrado en reposo, la clave KMS y la conexión efectiva deben comprobarse en la configuración de la instancia RDS.
 
 ---
 
 ## ACTIVIDAD 6: ALMACENAMIENTO DE ARCHIVOS ESTÁTICOS EN AMAZON S3
 
-### 6.1 Configuración del Bucket S3
-- **Nombre del Bucket**: `fitlife-static-assets-inacap`
-- **Región**: `us-east-1` (homogénea con EC2 y RDS).
+**Estado real del repositorio:** no se encontró configuración de bucket S3, IAM Role, política de acceso ni integración de almacenamiento de Django con S3. Los siguientes controles son recomendaciones para una implementación futura, no un estado desplegado.
 
-### 6.2 Políticas de Seguridad y Control de Acceso
-1. **Block Public Access (BPA)**: Todas las casillas activadas:
-   - *Block public ACLs*: Habilitado.
-   - *Ignore public ACLs*: Habilitado.
-   - *Block public bucket policies*: Habilitado.
-   - *Restrict public buckets*: Habilitado.
-2. **Cifrado en Reposo por Defecto**:
-   - Tipo de cifrado: **SSE-S3 (Server-Side Encryption with Amazon S3 managed keys)** mediante AES-256 sin costo operativo adicional.
-3. **Acceso con Mínimo Privilegio**:
-   - La instancia EC2 accede al bucket exclusivamente mediante un **IAM Role de instancia** (`EC2-S3-ReadOnly-Role`) adjunto a la máquina virtual, eliminando el riesgo de almacenar llaves de acceso (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) en el código o servidores.
+### 6.1 Configuración del Bucket S3
+El nombre, región y existencia del bucket deben confirmarse en AWS; no se fijan en el código fuente.
+
+### 6.2 Políticas de Seguridad y Control de Acceso (recomendaciones)
+Si se implementa este almacenamiento, habilita S3 Block Public Access, cifrado por defecto y acceso con un IAM Role de mínimo privilegio. Estas opciones no están configuradas desde el repositorio y deben verificarse en la cuenta AWS.
 
 ---
 
 ## ACTIVIDAD 7: MONITOREO Y NOTIFICACIÓN CON AMAZON CLOUDWATCH
 
+**Estado real del repositorio:** no se encontró definición de métricas, alarmas CloudWatch, tema SNS ni suscripción. Los valores siguientes describen un ejemplo de diseño y deben implementarse y probarse en AWS.
+
 ### 7.1 Métrica Monitorizada
-- **Métrica**: `CPUUtilization` de la instancia EC2 backend (`FitLife-Backend-Server`).
-- **Periodo**: 5 minutos.
-- **Estadística**: Promedio (`Average`).
+- **Ejemplo de diseño**: `CPUUtilization` de EC2, periodo de 5 minutos y estadística promedio (`Average`).
 
 ### 7.2 Configuración de Alarma
-- **Nombre**: `FitLife-High-CPU-Utilization-Alarm`
-- **Condición**: $\text{CPUUtilization} > 80\%$ de forma sostenida durante 2 periodos consecutivos de evaluación (10 minutos de alta carga sostenida).
-- **Objetivo**: Detectar ataques de agotamiento de CPU, bucles infinitos o sobrecarga masiva de tráfico legítimo.
+- **Ejemplo de alarma**: CPU superior a 80% durante dos periodos consecutivos de cinco minutos.
 
 ### 7.3 Configuración de Alertas con Amazon SNS
-- **Tema SNS (Topic)**: `FitLife-Alerts-Topic`
-- **Suscripción**: Protocolo `Email` dirigido al correo del administrador de sistemas.
-- **Acción de la Alarma**: Al transicionar al estado `ALARM`, CloudWatch publica un mensaje JSON en el tema SNS, el cual despacha inmediatamente un correo electrónico de alerta con los detalles del incidente y el timestamp exacto.
+Una alarma podría notificar mediante SNS después de crear y confirmar la suscripción del destinatario en AWS.
 
 ---
 
 ## ACTIVIDAD 8: ESTRATEGIA DE RESPALDO Y RECUPERACIÓN
 
-### 8.1 Respaldos Nativos en Amazon RDS
-- **Respaldos Automáticos**: Ventana de backup diaria con retención de 7 días. Registros de transacciones (WAL) continuos que permiten **Point-in-Time Recovery (PITR)** con resolución de hasta 5 minutos.
-- **Snapshots Manuales**: Instantáneas consistentes tomadas antes de cualquier despliegue crítico (`fitlife-db-pre-deploy-v4`). No se eliminan automáticamente.
+**Estado real del repositorio:** no se encontró una regla EventBridge, función Lambda ni política IAM para snapshots. La retención, RPO y RTO de RDS dependen de la configuración real; no se han medido ni verificado.
 
-### 8.2 Arquitectura para Respaldos cada 7 Horas (Requerimiento Especial)
-Dado que Amazon RDS no ofrece una frecuencia de respaldo automático inferior a 24 horas de forma nativa en la consola, se diseña una solución automatizada desacoplada:
+### 8.1 Respaldos Nativos en Amazon RDS
+Configura y verifica la retención de backups automáticos y PITR en la instancia RDS. No se dispone de evidencia de la política actual ni de snapshots previos a despliegues.
+
+### 8.2 Arquitectura propuesta para Respaldos cada 7 Horas (Requerimiento Especial)
+Si la pauta exige snapshots cada siete horas, puede evaluarse una programación `rate(7 hours)` de EventBridge con Lambda y permisos IAM mínimos. Debe desplegarse, monitorearse y probarse en la cuenta correspondiente; el repositorio no implementa esta solución.
 
 ```
-[ Amazon EventBridge (Cron Rule) ]
-      │  cron(0 */7 * * ? *) -> Cada 7 horas
+[ Amazon EventBridge (rate(7 hours)) ]
+      │
       ▼
 [ AWS Lambda Function ] (Python 3.12 / boto3)
       │
@@ -287,34 +236,17 @@ Dado que Amazon RDS no ofrece una frecuencia de respaldo automático inferior a 
 [ Amazon RDS PostgreSQL ] ──> Genera snapshot: fitlife-backup-YYYY-MM-DD-HH
 ```
 
-- **Código Lambda (`boto3`)**:
-  ```python
-  import boto3
-  from datetime import datetime
-
-  def lambda_handler(event, context):
-      rds = boto3.client('rds')
-      now = datetime.now().strftime('%Y-%m-%d-%H-%M')
-      snapshot_id = f"fitlife-auto-snapshot-{now}"
-      
-      response = rds.create_db_snapshot(
-          DBSnapshotIdentifier=snapshot_id,
-          DBInstanceIdentifier='fitlife-db-instance'
-      )
-      return {
-          'statusCode': 200,
-          'body': f"Snapshot {snapshot_id} iniciado exitosamente."
-      }
-  ```
+La función necesita validación de errores, idempotencia, retención/limpieza, permisos acotados al ARN de RDS y una prueba de restauración.
 
 ### 8.3 Procedimiento de Recuperación ante Desastres (RTO & RPO)
-- **RPO (Recovery Point Objective)**: Menor a 7 horas (gracias a los snapshots programados) o menor a 5 minutos si se utiliza Point-In-Time Recovery con logs WAL.
-- **RTO (Recovery Time Objective)**: Menor a 15 minutos (tiempo estimado para que RDS restaure un snapshot en una nueva instancia `db.t3.micro` y se actualice el Endpoint DNS o variable `DATABASE_URL` en EC2).
+Los objetivos RPO/RTO deben definirse con el responsable del sistema y medirse mediante un ejercicio de recuperación. No se asignan valores garantizados sin evidencia de respaldos y pruebas de restauración.
 
 ---
 
 ## BANCO DE PREGUNTAS DEL EXAMEN ORAL (20 PUNTOS)
 ### Guía Completa de Respuestas Técnicas para el Estudiante
+
+Las respuestas modelo que describen componentes AWS son material conceptual. No deben formularse como afirmaciones sobre el entorno FitLife sin verificar primero que el servicio esté desplegado y conservar evidencia (capturas, configuración o logs).
 
 ---
 
@@ -322,8 +254,7 @@ Dado que Amazon RDS no ofrece una frecuencia de respaldo automático inferior a 
 
 #### Pregunta A.1: ¿Cuáles son las ventajas de una arquitectura desacoplada frente a una monolítica tradicional, y qué impacto tiene el uso de tokens JWT en la escalabilidad del backend?
 > **Respuesta Modelo:**  
-> "En una arquitectura monolítica tradicional, el backend gestiona la presentación (renderizado HTML en el servidor) y mantiene el estado del usuario en la memoria del servidor mediante sesiones guardadas en base de datos o almacenamiento local. Esto genera un cuello de botella para escalar horizontalmente, porque si agregamos 3 instancias detrás de un balanceador de carga, requerimos 'sticky sessions' o una base de datos Redis compartida para que el usuario no pierda su sesión al caer en otro servidor.  
-> Al desacoplar la arquitectura en una API REST con tokens JWT (JSON Web Tokens), el backend se vuelve completamente **stateless** (sin estado). El token JWT contiene toda la información necesaria (claims como `user_id`, expiración y rol) firmada criptográficamente con la clave secreta del servidor. Cualquier servidor backend que comparta la clave secreta puede validar el token de forma instantánea sin consultar ninguna base de datos ni memoria compartida, permitiendo una escalabilidad horizontal lineal casi infinita."
+> "Una API desacoplada permite desplegar frontend y backend por separado. JWT puede evitar sesiones de aplicación en los endpoints que usan JWT, aunque no vuelve stateless a toda la aplicación si también se usan sesiones. En esta configuración, el token incluye identificadores y datos estándar; no se debe asumir que contiene un rol sin verificar sus claims."
 
 #### Pregunta A.2: Explique el ciclo de vida de un token JWT: ¿por qué se utilizan dos tipos de tokens (Access y Refresh) en lugar de uno solo con larga duración?
 > **Respuesta Modelo:**  
@@ -376,9 +307,7 @@ Dado que Amazon RDS no ofrece una frecuencia de respaldo automático inferior a 
 
 #### Pregunta B.4: En su análisis con SonarQube u OWASP ZAP, mencione un hallazgo crítico o de severidad media y explique detalladamente cómo lo corrigió en el código o servidor.
 > **Respuesta Modelo:**  
-> "En el análisis DAST con OWASP ZAP contra la URL en vivo `https://fitlife-inacap.duckdns.org`, se reportó la ausencia de la cabecera **Strict-Transport-Security (HSTS)** y la cabecera **X-Content-Type-Options: nosniff**.  
-> El riesgo de carecer de HSTS es que un atacante en la misma red local puede realizar un ataque de SSL Stripping, degradando la conexión del usuario de HTTPS a HTTP plano.  
-> Lo corregí directamente en el bloque de configuración de Nginx `/etc/nginx/sites-available/fitlife`: agregué la directiva `add_header Strict-Transport-Security 'max-age=31536000; includeSubDomains' always;` y `add_header X-Content-Type-Options nosniff always;`. Luego ejecuté `sudo nginx -t` y recargué el servicio con `sudo systemctl reload nginx`. Al repetir el escaneo de ZAP, la vulnerabilidad quedó completamente resuelta."
+> "Para responder con evidencia, presentaría el reporte real del escaneo y el cambio asociado. En el repositorio actual, Nginx configura `X-Frame-Options: DENY` y `X-Content-Type-Options: nosniff`; no hay HSTS en la configuración versionada ni evidencia de escaneos ZAP antes/después. HSTS solo debe habilitarse y validarse en el terminador HTTPS real."
 
 #### Pregunta B.5: ¿Por qué nunca se debe utilizar Base64 para almacenar o proteger información confidencial como contraseñas o tokens?
 > **Respuesta Modelo:**  
@@ -389,24 +318,19 @@ Dado que Amazon RDS no ofrece una frecuencia de respaldo automático inferior a 
 
 ### BLOQUE C: ARQUITECTURA CLOUD Y SERVICIOS AWS
 
-#### Pregunta C.1: Explique el principio de menor privilegio aplicado a la configuración del Security Group de Amazon RDS en su proyecto.
+#### Pregunta C.1: Explique el principio de menor privilegio aplicado a la configuración del Security Group de Amazon RDS.
 > **Respuesta Modelo:**  
-> "El principio de menor privilegio exige que cada entidad tenga únicamente los accesos estrictamente indispensables para cumplir su función.  
-> En nuestra arquitectura, la base de datos PostgreSQL en Amazon RDS contiene toda la información de socios, transacciones y membresías. La base de datos nunca debe ser accesible directamente desde Internet. Por ello, en el Security Group de RDS configuramos una regla de entrada en el puerto 5432 donde el origen no es `0.0.0.0/0` ni una IP pública, sino **el ID del Security Group de nuestra instancia EC2 backend (`sg-fitlife-ec2`)**. De este modo, únicamente los paquetes de red originados por el proceso de Django en esa máquina virtual tienen paso físico; cualquier intento de conexión desde el exterior o desde otra máquina es descartado automáticamente a nivel de hipervisor por AWS."
+> "El principio de menor privilegio exige conceder solo los accesos necesarios. Para RDS, la regla recomendada es permitir TCP/5432 desde el Security Group del backend y no desde Internet. En FitLife, la regla real debe comprobarse en AWS antes de afirmar que está aplicada."
 
 #### Pregunta C.2: ¿Cuál es el propósito de habilitar 'Block Public Access' y cifrado SSE-S3 en un bucket de Amazon S3 destinado a assets del proyecto?
 > **Respuesta Modelo:**  
-> "El propósito es garantizar la **confidencialidad e integridad del almacenamiento en la nube**:  
-> - **Block Public Access (BPA)**: Es una directiva de seguridad centralizada de AWS que actúa como un cortafuegos sobre el bucket. Evita que un error humano o una política de permisos mal configurada deje el bucket expuesto a todo Internet, bloqueando cualquier intento de otorgar permisos públicos mediante ACLs o políticas de bucket.  
-> - **Cifrado SSE-S3**: Asegura el **cifrado en reposo** utilizando el algoritmo AES-256 administrado por AWS. Cada archivo estático o recurso multimedia subido se cifra automáticamente antes de escribirse físicamente en los discos de los centros de datos de AWS y se descifra al vuelo cuando una petición autorizada lo requiere, protegiendo los datos ante accesos físicos no autorizados en la infraestructura del proveedor."
+> "En un diseño con S3, conviene garantizar la **confidencialidad del almacenamiento**:
+> - **Block Public Access (BPA)**: Reduce el riesgo de exponer accidentalmente el bucket mediante ACL o políticas públicas.
+> - **Cifrado SSE-S3**: Protege los objetos en reposo con claves administradas por S3. En FitLife, la existencia de un bucket y estos controles requiere verificación en AWS."
 
 #### Pregunta C.3: ¿Cómo funciona el mecanismo de Token Bucket utilizado por Amazon API Gateway para el Throttling y qué ocurre cuando se supera el Burst Limit?
 > **Respuesta Modelo:**  
-> "Amazon API Gateway implementa el algoritmo **Token Bucket** para regular el flujo de peticiones:  
-> - Imagina un contenedor que tiene una capacidad máxima equivalente al **Burst Limit** (en nuestro caso, 5 fichas o tokens).  
-> - El contenedor se recarga continuamente a una tasa constante equivalente al **Rate Limit** (en nuestro caso, 2 fichas por segundo).  
-> - Cada vez que llega una petición HTTP, debe tomar una ficha del contenedor para pasar. Si llegan 5 peticiones simultáneas, consumen las 5 fichas de inmediato y todas son procesadas exitosamente.  
-> - Si entra una sexta petición en esa misma fracción de segundo y el contenedor está vacío de fichas, API Gateway rechaza la petición en el perímetro y retorna instantáneamente un código **HTTP 429 Too Many Requests**, sin molestar al servidor backend. A medida que pasan los segundos, el contenedor repone 2 fichas por segundo, volviendo a permitir el tráfico gradual."
+> "Cuando está configurado, API Gateway usa límites de tasa y ráfaga para regular solicitudes. Los valores exactos dependen del stage o usage plan; no hay evidencia en el repositorio de que FitLife tenga 2 req/s y burst 5. Una respuesta 429 debe correlacionarse con los logs para atribuir su origen."
 
 #### Pregunta C.4: ¿Qué ventajas operativas ofrece desplegar la base de datos en Amazon RDS en lugar de instalar PostgreSQL manualmente dentro de la misma máquina EC2?
 > **Respuesta Modelo:**  
@@ -441,18 +365,18 @@ Dado que Amazon RDS no ofrece una frecuencia de respaldo automático inferior a 
 
 #### Pregunta D.2: Explique la arquitectura y los componentes necesarios para implementar un respaldo automatizado de base de datos cada 7 horas en AWS.
 > **Respuesta Modelo:**  
-> "Dado que la consola de RDS solo ofrece una ventana diaria de respaldo automático, para cumplir el requerimiento de respaldar cada 7 horas utilizamos una arquitectura desacoplada basada en eventos serverless:  
-> 1. **Amazon EventBridge (CloudWatch Events)**: Creamos una regla de programación basada en una expresión cron: `cron(0 */7 * * ? *)`, que se dispara con precisión exacta cada 7 horas.  
+> "Para snapshots cada siete horas se puede diseñar una solución desacoplada con EventBridge y Lambda:
+> 1. **Amazon EventBridge**: Crear una programación `rate(7 hours)` y configurarla para invocar una función Lambda.
 > 2. **AWS Lambda (Función en Python con `boto3`)**: EventBridge invoca la función Lambda pasando como destino la función de backup. La función ejecuta la llamada al SDK de AWS: `rds_client.create_db_snapshot(DBSnapshotIdentifier=f'fitlife-snapshot-{timestamp}', DBInstanceIdentifier='fitlife-db')`.  
-> 3. **IAM Role**: La función Lambda tiene asignado un rol con la política de mínimo privilegio `rds:CreateDBSnapshot` y `rds:DescribeDBSnapshots` sobre el ARN específico de la instancia de FitLife.  
-> Esta solución es 100% serverless, no consume recursos de la máquina EC2 y garantiza una instantánea consistente en el almacenamiento distribuido de AWS."
+> 3. **IAM Role**: Conceder a Lambda únicamente las acciones RDS necesarias sobre el recurso específico.
+> Esta es una propuesta de diseño; FitLife no tiene evidencia de que estos recursos estén desplegados."
 
 #### Pregunta D.3: ¿Qué es el RPO y el RTO en un plan de continuidad de negocio y cuáles son los valores de su solución ante una pérdida total de la instancia backend?
 > **Respuesta Modelo:**  
 > "Son los dos indicadores clave de recuperación ante desastres:  
-> - **RPO (Recovery Point Objective - Objetivo de Punto de Recuperación)**: Es la cantidad máxima tolerable de datos que se pueden perder medida en tiempo. En nuestra arquitectura, con snapshots cada 7 horas el RPO máximo teórico es de 7 horas; no obstante, si se habilita el Point-In-Time Recovery con logs WAL continuos de RDS, el RPO se reduce a menos de 5 minutos.  
+> - **RPO (Recovery Point Objective - Objetivo de Punto de Recuperación)**: Es la cantidad máxima tolerable de datos que se pueden perder medida en tiempo. El valor real depende de la frecuencia de backups y de la configuración RDS; se debe validar, no asumir.
 > - **RTO (Recovery Time Objective - Objetivo de Tiempo de Recuperación)**: Es el tiempo máximo que puede transcurrir desde el desastre hasta que el servicio vuelve a estar completamente operativo para los usuarios.  
-> En caso de pérdida total de la máquina EC2, nuestro RTO es de aproximadamente **10 a 15 minutos**, ya que el código reside versionado en GitHub, la base de datos está intacta en RDS y el aprovisionamiento de una nueva instancia se ejecuta de forma reproducible mediante nuestro script `deploy/setup_ec2.sh`."
+> El RTO debe medirse con una prueba de recuperación que incluya infraestructura, base de datos y DNS; no hay una medición de FitLife que permita garantizar un tiempo específico."
 
 #### Pregunta D.4: Si un cliente reporta que recibe constantemente errores HTTP 429 Too Many Requests, ¿qué pasos de diagnóstico seguiría para determinar si se trata de un ataque DoS o un falso positivo?
 > **Respuesta Modelo:**  
@@ -470,11 +394,8 @@ Dado que Amazon RDS no ofrece una frecuencia de respaldo automático inferior a 
 
 ---
 
-## 9. CONCLUSIONES Y CUMPLIMIENTO DE LA RÚBRICA
+## 9. CONCLUSIONES Y ESTADO DE EVIDENCIA
 
-El proyecto **FitLife Backend** cumple al 100% con los requerimientos académicos, funcionales y de seguridad de la **Evaluación N.º 4**:
-1. **DRF y JWT**: 6 entidades serializadas, autenticación stateless con SimpleJWT, protección `IsAuthenticatedOrReadOnly`, y consola interactiva en `/api-cliente/`.
-2. **Seguridad y Criptografía**: Análisis SAST (SonarQube) y DAST (OWASP ZAP) con remediación documentada. Hashes PBKDF2/Argon2 con salting en PostgreSQL y justificación formal.
-3. **AWS Cloud**: Arquitectura de 3 capas separadas (EC2, RDS PostgreSQL, S3) con Security Groups restringidos en puerto 5432, API Gateway con Throttling (2 req/s, burst 5) y script de verificación de código 429.
-4. **Monitoreo y Resiliencia**: Métricas y alarmas en CloudWatch vinculadas a SNS, y estrategia de respaldos automatizados de 7 horas vía EventBridge y Lambda.
-5. **Preparación Oral**: Cobertura exhaustiva de los cuatro bloques de preguntas (A, B, C y D) para la defensa individual ante el docente evaluador.
+El repositorio implementa una aplicación Django/DRF con autenticación JWT, CRUD de planes y cuentas administrativas, permisos de API y configuración PostgreSQL por entorno. También documenta el despliegue EC2 y el uso de SSL para la conexión PostgreSQL en producción. No se puede afirmar cumplimiento total de la rúbrica sin revisar la pauta original, desplegar/verificar los recursos AWS y conservar evidencia de pruebas.
+
+Pendiente de evidencia externa al repositorio: conectividad real a RDS; reglas de Security Groups; API Gateway y throttling; HTTPS/HSTS en el terminador real; S3/IAM; análisis SAST/DAST; alarmas CloudWatch/SNS; backups, restauración y medición de RPO/RTO.

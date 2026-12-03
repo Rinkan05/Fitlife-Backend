@@ -5,37 +5,47 @@
 # ==============================================================================
 
 set -e  # Detener script si algún comando falla
+PROJECT_DIR="/home/ubuntu/apps/fitlife-backend"
+
+if [[ ! -d "$PROJECT_DIR" ]]; then
+    echo "No se encontró el proyecto en $PROJECT_DIR."
+    exit 1
+fi
+
+cd "$PROJECT_DIR"
+if [ ! -f ".env" ]; then
+    cp .env.example .env
+    echo "Se creó .env desde .env.example. Configura RDS y vuelve a ejecutar este script."
+    exit 1
+fi
+
+if grep -q '^SECRET_KEY=REEMPLAZAR_' .env || \
+   grep -q '^DB_HOST=TU_ENDPOINT_RDS$' .env || \
+   grep -q '^ALLOWED_HOSTS=TU_' .env; then
+    echo "Configura SECRET_KEY, DB_HOST y ALLOWED_HOSTS en .env antes de desplegar."
+    exit 1
+fi
+
+if ! grep -q '^FRONTEND_ORIGINS=.' .env; then
+    echo "Configura FRONTEND_ORIGINS en .env antes de desplegar."
+    exit 1
+fi
 
 echo "=========================================================="
 echo "    INICIANDO DESPLIEGUE DE FITLIFE BACKEND EN AWS EC2    "
 echo "=========================================================="
 
 # 1. Actualización de paquetes del sistema
-echo "[1/7] Actualizando paquetes del sistema..."
+echo "[1/5] Actualizando paquetes del sistema..."
 sudo apt update && sudo apt upgrade -y
 
-# 2. Instalación de dependencias del sistema y PostgreSQL
-echo "[2/7] Instalando Python, Nginx, PostgreSQL y bibliotecas necesarias..."
+# 2. Instalar dependencias del sistema; PostgreSQL se aloja en Amazon RDS.
+echo "[2/5] Instalando Python, Nginx y bibliotecas para PostgreSQL..."
 sudo apt install -y python3-pip python3-venv python3-dev \
-    libpq-dev postgresql postgresql-contrib nginx curl git ufw
-
-# 3. Configuración de Base de Datos PostgreSQL local
-echo "[3/7] Configurando PostgreSQL..."
-sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname = 'fitlife_db'" | grep -q 1 || \
-sudo -u postgres psql -c "CREATE DATABASE fitlife_db;"
-
-sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname = 'fitlife_user'" | grep -q 1 || \
-sudo -u postgres psql -c "CREATE USER fitlife_user WITH PASSWORD 'Inacap.2030';"
-
-sudo -u postgres psql -c "ALTER ROLE fitlife_user SET client_encoding TO 'utf8';"
-sudo -u postgres psql -c "ALTER ROLE fitlife_user SET default_transaction_isolation TO 'read committed';"
-sudo -u postgres psql -c "ALTER ROLE fitlife_user SET timezone TO 'America/Santiago';"
-sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE fitlife_db TO fitlife_user;"
+    libpq-dev nginx curl git ufw
 
 # 4. Configurar Entorno Virtual de Python y Dependencias
-echo "[4/7] Configurando entorno virtual e instalando requerimientos..."
-cd /home/ubuntu/fitlife-backend
-
+echo "[3/5] Configurando entorno virtual e instalando requerimientos..."
 if [ ! -d "venv" ]; then
     python3 -m venv venv
 fi
@@ -44,21 +54,13 @@ source venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 
-# 5. Generar archivo .env si no existe
-echo "[5/7] Configurando variables de entorno (.env)..."
-if [ ! -f ".env" ]; then
-    cp .env.example .env
-    echo "Recuerda editar .env con tu IP pública o dominio de EC2."
-fi
-
-# 6. Migraciones, recolección de estáticos y poblado inicial
-echo "[6/7] Ejecutando migraciones, collectstatic y seed data..."
+# 4. Migraciones y recolección de estáticos
+echo "[4/5] Ejecutando migraciones y collectstatic..."
 python manage.py migrate --noinput
 python manage.py collectstatic --noinput
-python manage.py poblar_datos
 
 # 7. Configuración de Gunicorn (Systemd) y Nginx
-echo "[7/7] Configurando servicios Systemd y Nginx..."
+echo "[5/5] Configurando servicios Systemd y Nginx..."
 sudo cp deploy/fitlife.service /etc/systemd/system/fitlife.service
 sudo systemctl daemon-reload
 sudo systemctl start fitlife
@@ -77,7 +79,7 @@ sudo ufw allow OpenSSH
 echo "y" | sudo ufw enable || true
 
 echo "=========================================================="
-echo "    ✔ DESPLIEGUE COMPLETADO EXITOSAMENTE EN AWS EC2       "
+echo "    ✔ DESPLIEGUE COMPLETADO; verifica la conexión a RDS  "
 echo "    Accede vía navegador con la IP pública de tu EC2      "
 echo "=========================================================="
 

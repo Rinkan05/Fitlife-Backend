@@ -1,5 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from .models import Plan, Membresia, ClaseGrupal, Reserva, RegistroAcceso
 
@@ -19,6 +21,91 @@ class PlanSerializer(serializers.ModelSerializer):
     class Meta:
         model = Plan
         fields = ['id', 'nombre', 'precio', 'duracion_dias']
+
+    def validate_precio(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('El precio debe ser mayor que cero.')
+        return value
+
+    def validate_duracion_dias(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('La duración debe ser de al menos un día.')
+        return value
+
+
+class UsuarioAdminSerializer(serializers.ModelSerializer):
+    """Serializer administrativo; nunca expone ni acepta contraseñas en lectura."""
+    password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
+    plan_actual_id = serializers.SerializerMethodField()
+    plan_actual = serializers.SerializerMethodField()
+    estado_membresia = serializers.SerializerMethodField()
+    fecha_fin_membresia = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = [
+            'id',
+            'username',
+            'email',
+            'first_name',
+            'last_name',
+            'is_active',
+            'is_staff',
+            'password',
+            'plan_actual_id',
+            'plan_actual',
+            'estado_membresia',
+            'fecha_fin_membresia',
+        ]
+        read_only_fields = ['id', 'is_staff']
+
+    def get_plan_actual_id(self, obj):
+        try:
+            return obj.membresia.plan_id
+        except Membresia.DoesNotExist:
+            return None
+
+    def get_plan_actual(self, obj):
+        try:
+            return obj.membresia.plan.nombre
+        except Membresia.DoesNotExist:
+            return None
+
+    def get_estado_membresia(self, obj):
+        try:
+            return obj.membresia.estado
+        except Membresia.DoesNotExist:
+            return None
+
+    def get_fecha_fin_membresia(self, obj):
+        try:
+            return obj.membresia.fecha_fin
+        except Membresia.DoesNotExist:
+            return None
+
+    def validate_password(self, value):
+        try:
+            validate_password(value, user=self.instance)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages)
+        return value
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get('password'):
+            raise serializers.ValidationError({'password': 'La contraseña es obligatoria para crear un usuario.'})
+        return attrs
+
+    def create(self, validated_data):
+        password = validated_data.pop('password')
+        return User.objects.create_user(password=password, **validated_data)
+
+    def update(self, instance, validated_data):
+        password = validated_data.pop('password', None)
+        instance = super().update(instance, validated_data)
+        if password:
+            instance.set_password(password)
+            instance.save(update_fields=['password'])
+        return instance
 
 
 class MembresiaSerializer(serializers.ModelSerializer):
@@ -58,6 +145,13 @@ class MembresiaSerializer(serializers.ModelSerializer):
         if obj.fecha_fin >= hoy:
             return (obj.fecha_fin - hoy).days
         return 0
+
+
+class AsignarPlanSerializer(serializers.Serializer):
+    plan_id = serializers.PrimaryKeyRelatedField(
+        queryset=Plan.objects.all(),
+        source='plan',
+    )
 
 
 class ClaseGrupalSerializer(serializers.ModelSerializer):
@@ -152,7 +246,16 @@ class RegistroAccesoSerializer(serializers.ModelSerializer):
             'acceso_concedido',
             'motivo',
         ]
-        read_only_fields = '__all__'
+        read_only_fields = (
+            'id',
+            'membresia',
+            'socio_username',
+            'socio_nombre',
+            'plan_nombre',
+            'fecha_hora',
+            'acceso_concedido',
+            'motivo',
+        )
 
     def get_socio_nombre(self, obj):
         user = obj.membresia.usuario

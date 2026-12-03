@@ -20,8 +20,7 @@
   * Renovación: `POST https://fitlife-inacap.duckdns.org/api/token/refresh/`
 * **Panel de Administración (Django Admin):**  
   [https://fitlife-inacap.duckdns.org/admin/](https://fitlife-inacap.duckdns.org/admin/)  
-  * **Usuario Administrador:** `admin`  
-  * **Contraseña:** `admin123`
+  * Crea el usuario administrador durante el despliegue con `python manage.py createsuperuser`.
 * **Simulador de Torniquete y Lector QR (Baja Latencia):**  
   [https://fitlife-inacap.duckdns.org/simulador-acceso/](https://fitlife-inacap.duckdns.org/simulador-acceso/)
 * **Control de Aforo en Tiempo Real:**  
@@ -39,12 +38,12 @@
 
 ## 📌 Cumplimiento de Requerimientos del Caso (FitLife)
 
-| Requerimiento del Caso | Implementación Técnica | Estado |
+| Requerimiento del Caso | Implementación Técnica | Estado en el repositorio |
 | :--- | :--- | :---: |
-| **1. CRUD y administración de Planes, Pagos y Estados de Membresía** | Modelos `Plan`, `Pago` y `Membresia` (estados: *Activa*, *Vencida*, *Congelada*). Integración real con **Transbank Webpay Plus** que activa o renueva la membresía automáticamente tras la aprobación bancaria. | ✔ 100% |
-| **2. Validación y registro de acceso físico mediante lectura/simulación QR** | Generación de UUID único por socio. Endpoint de **baja latencia** (`/api/acceso/escanear-qr/`) optimizado con `select_related` y auditoría obligatoria en `RegistroAcceso`. Interfaz interactiva de torniquete con respuesta visual instantánea (Concedido/Denegado) y medición de milisegundos. | ✔ 100% |
-| **3. Reserva de clases con manejo automático de cupos y lista de espera** | Transacciones atómicas (`transaction.atomic`) y bloqueo de fila (`select_for_update`) en PostgreSQL para evitar condiciones de carrera. Paso automático a **Lista de Espera** cuando el cupo está agotado y **promoción automática** al liberarse un cupo. | ✔ 100% |
-| **4. Dashboard de control de aforo en tiempo real** | Tablero en vivo con cálculo de aforo en sala (ventana móvil de permanencia), porcentaje de ocupación respecto a capacidad máxima, ingresos del día y sondeo asíncrono cada 5 segundos vía AJAX. | ✔ 100% |
+| **1. CRUD y administración de Planes, Pagos y Estados de Membresía** | Modelos `Plan`, `Pago` y `Membresia`; integración de código con Transbank Webpay Plus. | Código presente; validación en producción pendiente |
+| **2. Validación y registro de acceso físico mediante lectura/simulación QR** | Endpoint QR, UUID por membresía y registro de accesos. | Código presente; validación con dispositivos físicos pendiente |
+| **3. Reserva de clases con manejo automático de cupos y lista de espera** | Reservas, estados de espera y promoción tras cancelación. | Código presente; validar concurrencia en PostgreSQL |
+| **4. Dashboard de control de aforo en tiempo real** | Vista de métricas de acceso y actualización desde el frontend. | Código presente; despliegue y métricas en vivo pendientes |
 
 ---
 
@@ -76,6 +75,17 @@
 - La guía paso a paso basada en la **Receta AWS de INACAP** se encuentra documentada en:
   👉 [`deploy/RECETA_AWS_FITLIFE.md`](deploy/RECETA_AWS_FITLIFE.md)
 
+### 6. Frontend, API y persistencia en PostgreSQL/RDS
+
+El frontend desacoplado (`deploy/frontend`) envía sus operaciones a la URL de API Gateway configurada en `deploy/frontend/js/api.js`. Django/DRF recibe las solicitudes autenticadas con JWT y persiste planes y usuarios usando PostgreSQL. La configuración de la base de datos se lee de variables de entorno; el navegador nunca se conecta directamente a RDS.
+
+- La administración de planes está en `deploy/frontend/planes.html`; las escrituras requieren una cuenta con permisos de staff.
+- La administración de usuarios está en `deploy/frontend/usuarios.html`, enlazada desde la navegación del administrador. Las contraseñas se validan y almacenan usando el hash de Django; no se devuelven en la API. Solo staff puede usar `/api/usuarios/`.
+- El administrador puede asignar o reemplazar una membresía desde esa página; la asignación empieza hoy y no genera un pago.
+- Para que los cambios lleguen a RDS, configura en el backend `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` (endpoint DNS de RDS) y `DB_PORT`. Configura además `FRONTEND_ORIGINS` con el origen HTTPS real del sitio frontend, sin rutas ni barras finales.
+- En AWS, permite TCP/5432 en el security group de RDS **solo desde el security group del backend**. No expongas PostgreSQL al frontend ni a Internet.
+- Tras desplegar backend, aplica `python manage.py migrate --noinput` y reinicia Gunicorn. Despliega también la carpeta `deploy/frontend` en el servidor estático frontend. El endpoint de API Gateway debe dirigir esas rutas al backend y permitir el origen del frontend en su configuración CORS.
+
 ---
 
 ## 🚀 Instrucciones de Ejecución Local
@@ -94,21 +104,29 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Migraciones y Carga Automática de Datos de Prueba
+### 2. Configurar el entorno y la base de datos
+```bash
+cp .env.example .env
+```
+Edita `.env`: establece una `SECRET_KEY` aleatoria, `DEBUG=True`, `ALLOWED_HOSTS=localhost,127.0.0.1`, los parámetros `DB_*` de una instancia PostgreSQL de desarrollo y las variables `DEMO_ADMIN_PASSWORD` y `DEMO_USER_PASSWORD`. Para RDS en producción, `DB_HOST` debe ser el endpoint RDS y `DB_SSLMODE=require`.
+
+Las variables `DEMO_ADMIN_PASSWORD` y `DEMO_USER_PASSWORD` son solo para desarrollo local; guárdalas en tu `.env` local (ignorado por Git), nunca en el repositorio ni en producción.
+
+### 3. Migraciones y Carga de Datos de Prueba (solo desarrollo)
 ```bash
 python manage.py migrate
 python manage.py poblar_datos
 ```
-> El comando `poblar_datos` crea automáticamente:
-> - Superusuario: `admin` / `admin123`
-> - Socios de prueba (clave: `socio123`):
+> `poblar_datos` exige `DEBUG=True` y toma las contraseñas de las variables de entorno; no se ejecuta en producción. Crea:
+> - Superusuario de desarrollo: `admin` (contraseña definida en `DEMO_ADMIN_PASSWORD`).
+> - Socios de prueba (contraseña definida en `DEMO_USER_PASSWORD`):
 >   - `juan.activo` (Membresía Activa)
 >   - `maria.congelada` (Membresía Congelada)
 >   - `carlos.vencido` (Membresía Vencida)
 > - Clases grupales con cupos limitados para probar la lista de espera.
 > - Planes de entrenamiento.
 
-### 3. Iniciar Servidor de Desarrollo
+### 4. Iniciar Servidor de Desarrollo
 ```bash
 python manage.py runserver
 ```
@@ -125,17 +143,18 @@ Comandos rápidos de aprovisionamiento en la máquina virtual:
 ```bash
 mkdir -p /home/ubuntu/apps && cd /home/ubuntu/apps
 git clone https://github.com/Rinkan05/Fitlife-Backend.git fitlife-backend
-cd fitlife-backend
+cd /home/ubuntu/apps/fitlife-backend
+cp .env.example .env
+nano .env
+```
+Configura en `.env` los valores reales de RDS, `DB_SSLMODE=require`, `SECRET_KEY`, `ALLOWED_HOSTS` y `FRONTEND_ORIGINS` antes de continuar. El aprovisionamiento no carga cuentas de prueba; crea el administrador con `python manage.py createsuperuser`. Luego:
+```bash
 chmod +x deploy/setup_ec2.sh
 ./deploy/setup_ec2.sh
 ```
 
 ---
 
-## 💳 Tarjetas de Prueba para Transbank Webpay Plus (Sandbox)
+## Pruebas de Transbank Webpay Plus
 
-Al presionar **"Pagar con Webpay Plus"** en `/planes/`:
-* **Número de Tarjeta (Crédito Aprobada):** `4051 8856 0044 6623`
-* **Vencimiento:** Cualquier fecha futura (ej: `12/28`) | **CVV:** `123`
-* **Autenticación Banco Emisor:** RUT `11.111.111-1` | Clave: `123`
-* **Tarjeta Rechazada:** `5186 0595 5959 0568`
+Para pruebas, consulta los datos vigentes unicamente en la documentacion oficial de Transbank. No publiques numeros de tarjeta, CVV, RUT ni claves de prueba en paginas publicas o en el repositorio. Usa credenciales de produccion solo mediante variables de entorno seguras.

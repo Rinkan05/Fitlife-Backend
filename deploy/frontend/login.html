@@ -32,18 +32,6 @@
                         <p class="text-muted small">Autenticación JWT vía Amazon API Gateway</p>
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label small fw-bold text-secondary">Acceso rápido de prueba:</label>
-                        <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-primary flex-fill" onclick="rellenarCredenciales('admin', 'Inacap.2030')">
-                                <i class="bi bi-shield-lock"></i> admin
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-success flex-fill" onclick="rellenarCredenciales('juan.activo', 'Inacap.2030')">
-                                <i class="bi bi-person-check"></i> juan.activo
-                            </button>
-                        </div>
-                    </div>
-
                     <form id="loginForm" onsubmit="iniciarSesionJWT(event)">
                         <div class="mb-3">
                             <label for="username" class="form-label fw-semibold">Usuario</label>
@@ -84,11 +72,6 @@
     <script>
         initFitLifeLayout('login');
 
-        function rellenarCredenciales(u, p) {
-            document.getElementById('username').value = u;
-            document.getElementById('password').value = p;
-        }
-
         async function iniciarSesionJWT(event) {
             event.preventDefault();
             const username = document.getElementById('username').value.trim();
@@ -109,7 +92,17 @@
                 if (resp.ok && data.access) {
                     setSession(username, data.access, data.refresh);
                     const params = new URLSearchParams(window.location.search);
-                    const next = params.get('next') || 'index.html';
+                    const allowedNextPages = new Set([
+                        'index.html',
+                        'clases.html',
+                        'mi_membresia.html',
+                        'simulador_acceso.html',
+                        'planes.html',
+                        'usuarios.html',
+                        'api_cliente.html',
+                    ]);
+                    const requestedNext = params.get('next');
+                    const next = allowedNextPages.has(requestedNext) ? requestedNext : 'index.html';
                     window.location.href = next;
                 } else {
                     showAlert(data.detail || 'Credenciales inválidas. Verifica usuario y contraseña.', 'danger');

@@ -47,26 +47,14 @@
                     <div class="card-body">
                         <p class="small text-muted mb-3">Solicita y guarda el token en <code>localStorage</code> para toda la sesión.</p>
 
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold text-secondary">Credenciales de prueba:</label>
-                            <div class="d-flex flex-wrap gap-1">
-                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="setCredentials('admin','Inacap.2030')">
-                                    <i class="bi bi-person-fill-gear"></i> admin
-                                </button>
-                                <button type="button" class="btn btn-sm btn-outline-success" onclick="setCredentials('juan.activo','Inacap.2030')">
-                                    <i class="bi bi-person-check-fill"></i> juan.activo
-                                </button>
-                            </div>
-                        </div>
-
                         <div class="row g-2 mb-3">
                             <div class="col-sm-6">
                                 <label class="form-label small fw-semibold">Usuario:</label>
-                                <input type="text" id="jwtUsername" class="form-control form-control-sm" value="admin">
+                                <input type="text" id="jwtUsername" class="form-control form-control-sm" autocomplete="username">
                             </div>
                             <div class="col-sm-6">
                                 <label class="form-label small fw-semibold">Contraseña:</label>
-                                <input type="password" id="jwtPassword" class="form-control form-control-sm" value="Inacap.2030">
+                                <input type="password" id="jwtPassword" class="form-control form-control-sm" autocomplete="current-password">
                             </div>
                         </div>
 
@@ -77,18 +65,12 @@
                         </div>
 
                         <div class="mb-3">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label small fw-bold text-success mb-0">Access Token:</label>
-                                <button class="btn btn-link btn-sm p-0" onclick="copiarTexto('accessTokenDisplay')"><i class="bi bi-clipboard"></i> Copiar</button>
-                            </div>
+                            <label class="form-label small fw-bold text-success mb-1">Access Token (oculto):</label>
                             <div id="accessTokenDisplay" class="token-display">No hay Access Token activo</div>
                         </div>
 
                         <div class="mb-3">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label small fw-bold text-info mb-0">Refresh Token:</label>
-                                <button class="btn btn-link btn-sm p-0" onclick="copiarTexto('refreshTokenDisplay')"><i class="bi bi-clipboard"></i> Copiar</button>
-                            </div>
+                            <label class="form-label small fw-bold text-info mb-1">Refresh Token (oculto):</label>
                             <div id="refreshTokenDisplay" class="token-display">No hay Refresh Token activo</div>
                         </div>
 
@@ -204,8 +186,8 @@
             const user = getUsername();
             const badge = document.getElementById('jwtStatusBadge');
 
-            document.getElementById('accessTokenDisplay').innerText = access || 'No hay Access Token activo';
-            document.getElementById('refreshTokenDisplay').innerText = refresh || 'No hay Refresh Token activo';
+            document.getElementById('accessTokenDisplay').innerText = access ? 'Token activo (oculto)' : 'No hay Access Token activo';
+            document.getElementById('refreshTokenDisplay').innerText = refresh ? 'Token activo (oculto)' : 'No hay Refresh Token activo';
             if (access) {
                 badge.className = 'badge bg-success';
                 badge.innerText = `Autenticado: ${user || 'JWT'}`;
@@ -213,11 +195,6 @@
                 badge.className = 'badge bg-secondary';
                 badge.innerText = 'Sin Token';
             }
-        }
-
-        function setCredentials(user, pass) {
-            document.getElementById('jwtUsername').value = user;
-            document.getElementById('jwtPassword').value = pass;
         }
 
         function copiarTexto(id) {

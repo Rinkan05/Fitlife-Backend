@@ -5,13 +5,13 @@ After=network.target
 [Service]
 User=ubuntu
 Group=www-data
-WorkingDirectory=/home/ubuntu/fitlife-backend
-EnvironmentFile=/home/ubuntu/fitlife-backend/.env
-ExecStart=/home/ubuntu/fitlife-backend/venv/bin/gunicorn \
-          --access-logfile /home/ubuntu/fitlife-backend/gunicorn-access.log \
-          --error-logfile /home/ubuntu/fitlife-backend/gunicorn-error.log \
+WorkingDirectory=/home/ubuntu/apps/fitlife-backend
+EnvironmentFile=/home/ubuntu/apps/fitlife-backend/.env
+ExecStart=/home/ubuntu/apps/fitlife-backend/venv/bin/gunicorn \
+          --access-logfile /home/ubuntu/apps/fitlife-backend/gunicorn-access.log \
+          --error-logfile /home/ubuntu/apps/fitlife-backend/gunicorn-error.log \
           --workers 3 \
-          --bind unix:/home/ubuntu/fitlife-backend/fitlife.sock \
+          --bind unix:/home/ubuntu/apps/fitlife-backend/fitlife.sock \
           core.wsgi:application
 
 Restart=always

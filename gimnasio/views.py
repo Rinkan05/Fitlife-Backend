@@ -2,23 +2,30 @@ import time
 from datetime import timedelta
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.db.models import Count, Q
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from rest_framework import viewsets, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny, SAFE_METHODS
+from rest_framework.decorators import action
 
 from .models import Plan, Membresia, ClaseGrupal, Reserva, RegistroAcceso, Pago
 from .webpay_service import WebpayService
 from .serializers import (
     PlanSerializer,
+    UsuarioAdminSerializer,
+    AsignarPlanSerializer,
     MembresiaSerializer,
     ClaseGrupalSerializer,
     ReservaSerializer,
@@ -38,7 +45,7 @@ CAPACIDAD_MAXIMA_GIMNASIO = 80
 def login_view(request):
     """Manejo de inicio de sesión con sesiones seguras de Django."""
     if request.user.is_authenticated:
-        return redirect('dashboard')
+        return redirect('api_root')
 
     if request.method == 'POST':
         username = request.POST.get('username', '').strip()
@@ -48,8 +55,14 @@ def login_view(request):
         if user is not None:
             login(request, user)
             messages.success(request, f'¡Bienvenido a FitLife, {user.first_name or user.username}!')
-            next_url = request.GET.get('next', 'dashboard')
-            return redirect(next_url)
+            next_url = request.POST.get('next') or request.GET.get('next')
+            if next_url and url_has_allowed_host_and_scheme(
+                url=next_url,
+                allowed_hosts={request.get_host()},
+                require_https=request.is_secure(),
+            ):
+                return redirect(next_url)
+            return redirect('api_root')
         else:
             messages.error(request, 'Credenciales incorrectas. Verifique su usuario y contraseña.')
 
@@ -560,20 +573,104 @@ class PlanViewSet(viewsets.ModelViewSet):
     queryset = Plan.objects.all().order_by('precio')
     serializer_class = PlanSerializer
 
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [AllowAny()]
+        return [IsAdminUser()]
+
+    def perform_destroy(self, instance):
+        try:
+            instance.delete()
+        except ProtectedError:
+            raise ValidationError(
+                {'detail': 'No se puede eliminar un plan que tiene membresías o pagos asociados.'}
+            )
+
+
+class UsuarioViewSet(viewsets.ModelViewSet):
+    queryset = User.objects.exclude(is_superuser=True).select_related('membresia__plan').order_by('username')
+    serializer_class = UsuarioAdminSerializer
+    permission_classes = [IsAdminUser]
+
+    @action(detail=True, methods=['post'], url_path='asignar-plan')
+    def asignar_plan(self, request, pk=None):
+        usuario = self.get_object()
+        serializer = AsignarPlanSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        plan = serializer.validated_data['plan']
+        hoy = timezone.localdate()
+        fecha_fin = hoy + timedelta(days=plan.duracion_dias)
+
+        with transaction.atomic():
+            usuario = User.objects.select_for_update().get(pk=usuario.pk)
+            membresia, creada = Membresia.objects.select_for_update().get_or_create(
+                usuario=usuario,
+                defaults={
+                    'plan': plan,
+                    'fecha_inicio': hoy,
+                    'fecha_fin': fecha_fin,
+                    'estado': 'Activa',
+                },
+            )
+            if not creada:
+                membresia.plan = plan
+                membresia.fecha_inicio = hoy
+                membresia.fecha_fin = fecha_fin
+                membresia.estado = 'Activa'
+                membresia.save(update_fields=['plan', 'fecha_inicio', 'fecha_fin', 'estado'])
+
+        return Response(MembresiaSerializer(membresia).data, status=status.HTTP_200_OK)
+
+    def perform_destroy(self, instance):
+        if instance.pk == self.request.user.pk or instance.is_staff or instance.is_superuser:
+            raise ValidationError({'detail': 'No se puede eliminar la cuenta propia ni una cuenta administradora.'})
+        if (
+            Membresia.objects.filter(usuario=instance).exists()
+            or Pago.objects.filter(usuario=instance).exists()
+            or Reserva.objects.filter(usuario=instance).exists()
+        ):
+            raise ValidationError(
+                {'detail': 'No se puede eliminar un usuario con membresías, pagos o reservas asociados.'}
+            )
+        instance.delete()
+
 
 class MembresiaViewSet(viewsets.ModelViewSet):
     queryset = Membresia.objects.select_related('usuario', 'plan').all()
     serializer_class = MembresiaSerializer
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [IsAuthenticated()]
+        return [IsAdminUser()]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(usuario=self.request.user)
 
 
 class ClaseGrupalViewSet(viewsets.ModelViewSet):
     queryset = ClaseGrupal.objects.all().order_by('fecha_hora')
     serializer_class = ClaseGrupalSerializer
 
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [AllowAny()]
+        return [IsAdminUser()]
+
 
 class ReservaViewSet(viewsets.ModelViewSet):
     queryset = Reserva.objects.select_related('usuario', 'clase').all()
     serializer_class = ReservaSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(usuario=self.request.user)
 
     def perform_create(self, serializer):
         clase = serializer.validated_data['clase']
@@ -585,6 +682,13 @@ class ReservaViewSet(viewsets.ModelViewSet):
 class RegistroAccesoViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = RegistroAcceso.objects.select_related('membresia__usuario', 'membresia__plan').order_by('-fecha_hora')
     serializer_class = RegistroAccesoSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(membresia__usuario=self.request.user)
 
 
 # ==============================================================================
@@ -619,6 +723,7 @@ def api_root_view(request):
             'jwt_token': '/api/token/',
             'jwt_refresh': '/api/token/refresh/',
             'planes': '/api/planes/',
+            'usuarios': '/api/usuarios/',
             'clases': '/api/clases/',
             'membresias': '/api/membresias/',
             'reservas': '/api/reservas/',

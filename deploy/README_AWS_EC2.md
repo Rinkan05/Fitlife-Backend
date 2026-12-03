@@ -52,15 +52,16 @@ ssh -i "fitlife-key.pem" ubuntu@<TU_IP_PUBLICA_EC2>
 Una vez dentro de la terminal de Ubuntu:
 
 ```bash
-cd /home/ubuntu
+mkdir -p /home/ubuntu/apps
+cd /home/ubuntu/apps
 git clone <URL_DE_TU_REPOSITORIO_GIT> fitlife-backend
-cd fitlife-backend
+cd /home/ubuntu/apps/fitlife-backend
 
 # Dar permisos de ejecución a los scripts
 chmod +x deploy/setup_ec2.sh
 chmod +x deploy/duckdns_update.sh
 
-# Ejecutar el aprovisionamiento automatizado (PostgreSQL, Nginx, Gunicorn, Python)
+# Ejecutar el aprovisionamiento automatizado (Django/Gunicorn, Nginx y conexión configurada a PostgreSQL/RDS)
 ./deploy/setup_ec2.sh
 ```
 
@@ -101,15 +102,34 @@ ALLOWED_HOSTS=localhost,127.0.0.1,fitlife-gym.duckdns.org,<TU_IP_PUBLICA_EC2>
 
 DB_NAME=fitlife_db
 DB_USER=fitlife_user
-DB_PASSWORD=Inacap.2030
-DB_HOST=localhost
+DB_PASSWORD=REEMPLAZAR_POR_LA_CLAVE_DE_RDS
+DB_HOST=TU_ENDPOINT_RDS
 DB_PORT=5432
+DB_SSLMODE=require
+
+# Orígenes web autorizados para consumir la API (separados por coma)
+FRONTEND_ORIGINS=https://fitlife-web.duckdns.org
 ```
 
 Reinicia el servicio Gunicorn:
 ```bash
 sudo systemctl restart fitlife
 ```
+
+### Base de datos AWS RDS
+
+Si PostgreSQL está en RDS en vez de instalado en la instancia backend, define `DB_HOST` con el endpoint DNS de RDS (sin `https://`) y completa `DB_NAME`, `DB_USER`, `DB_PASSWORD` y `DB_PORT` con los valores reales. Mantén esos secretos únicamente en `.env`; nunca los subas al repositorio. En el security group de RDS, permite el puerto `5432` solo desde el security group de la instancia backend. El frontend debe comunicarse únicamente con la API de Django/API Gateway, nunca con RDS.
+
+Después de actualizar el backend, ejecuta las migraciones y reinicia el servicio:
+
+```bash
+cd /home/ubuntu/apps/fitlife-backend
+source venv/bin/activate
+python manage.py migrate --noinput
+sudo systemctl restart fitlife
+```
+
+El frontend desacoplado se despliega aparte: publica el contenido de `deploy/frontend` en el document root de Nginx de la instancia frontend. Configura la URL correcta de API Gateway y permite el origen HTTPS del frontend en CORS tanto en Django como en el Gateway. Después del despliegue, crea la cuenta administrativa con `python manage.py createsuperuser`; el script no carga usuarios de demostración.
 
 ---
 
@@ -135,19 +155,6 @@ sudo certbot --nginx -d fitlife-gym.duckdns.org
 
 ---
 
-## 8. Pruebas de Transbank Webpay Plus en Producción
+## 8. Pruebas de Transbank Webpay Plus
 
-El sistema está integrado directamente con el ambiente de Integración oficial de Transbank.
-
-Para simular pagos reales de membresías en `https://fitlife-gym.duckdns.org/planes/`:
-
-1. Elige un plan y haz clic en **"Pagar con Webpay Plus"**.
-2. Serás transferido a la pasarela bancaria de Transbank.
-3. Utiliza los datos oficiales de tarjeta de prueba de Transbank:
-
-| Tipo | Número de Tarjeta | Fecha Vencimiento | CVV | Clave Webpay |
-| :--- | :--- | :--- | :--- | :--- |
-| **Crédito (Aprobada)** | `4051 8856 0044 6623` | Mayor al mes actual (ej: `12/28`) | `123` | Clave: `123` (RUT: `11.111.111-1`) |
-| **Crédito (Rechazada)** | `5186 0595 5959 0568` | Mayor al mes actual | `123` | - |
-
-4. Al autorizar la compra, Transbank redirige a `pago/retorno/` donde se genera el voucher de comprobante con código de autorización y la membresía del socio queda **Activa** automáticamente con su código QR renovado.
+Para validar integraciones, utiliza el ambiente de pruebas y consulta los datos vigentes unicamente en la documentacion oficial de Transbank. No publiques numeros de tarjeta, CVV, RUT ni claves de prueba en paginas publicas o en el repositorio. Usa las credenciales productivas solo mediante variables de entorno seguras en el entorno de produccion.

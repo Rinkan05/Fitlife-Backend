@@ -1,9 +1,14 @@
 // ============================================================================
 // FitLife Frontend Desacoplado - Capa Compartida API Gateway & JWT
 // ============================================================================
+const isLocalFitLife = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 const FITLIFE_CONFIG = {
-    API_GATEWAY_URL: 'https://957bra09p9.execute-api.us-east-1.amazonaws.com',
-    BACKEND_DIRECT_URL: 'https://fitlife-inacap.duckdns.org',
+    API_GATEWAY_URL: isLocalFitLife
+        ? 'http://127.0.0.1:8000'
+        : 'https://957bra09p9.execute-api.us-east-1.amazonaws.com',
+    BACKEND_DIRECT_URL: isLocalFitLife
+        ? 'http://127.0.0.1:8000'
+        : 'https://fitlife-inacap.duckdns.org',
     TOKEN_KEYS: {
         ACCESS: 'fitlife_access_token',
         REFRESH: 'fitlife_refresh_token',
@@ -174,8 +179,16 @@ function initFitLifeLayout(activePage = '') {
         { id: 'mi_membresia', href: 'mi_membresia.html', icon: 'bi-qr-code', label: 'Mi Membresía & QR' },
         { id: 'simulador_acceso', href: 'simulador_acceso.html', icon: 'bi-upc-scan', label: 'Simulador Torniquete' },
         { id: 'planes', href: 'planes.html', icon: 'bi-tags', label: 'Planes' },
-        { id: 'api_cliente', href: 'api_cliente.html', icon: 'bi-code-slash', label: 'Consola API & JWT', extraClass: 'text-warning fw-bold' },
     ];
+
+    if (username === 'admin') {
+        navLinks.push({
+            id: 'usuarios',
+            href: 'usuarios.html',
+            icon: 'bi-people',
+            label: 'Usuarios',
+        });
+    }
 
     if (navHost) {
         const linksHtml = navLinks
@@ -191,13 +204,6 @@ function initFitLifeLayout(activePage = '') {
 
         const authHtml = loggedIn
             ? `
-                ${
-                    username === 'admin'
-                        ? `<a href="${FITLIFE_CONFIG.BACKEND_DIRECT_URL}/admin/" target="_blank" class="btn btn-outline-warning btn-sm">
-                               <i class="bi bi-shield-lock"></i> Django Admin
-                           </a>`
-                        : ''
-                }
                 <div class="dropdown">
                     <button class="btn btn-dark btn-sm dropdown-toggle border" type="button" data-bs-toggle="dropdown">
                         <i class="bi bi-person-circle"></i> ${username || 'Usuario'}
@@ -235,6 +241,15 @@ function initFitLifeLayout(activePage = '') {
                 <div class="container">
                     <p class="mb-0">FitLife Frontend &amp; API &copy; 2026 - Arquitectura Desacoplada AWS (Nginx + API Gateway + DRF + RDS)</p>
                     <small class="text-secondary">EC2 Frontend → Amazon API Gateway → EC2 Backend DRF → Amazon RDS PostgreSQL</small>
+                    <div class="mt-1 small">
+                        ${
+                            username === 'admin'
+                                ? `<a href="${FITLIFE_CONFIG.BACKEND_DIRECT_URL}/admin/" target="_blank" rel="noopener noreferrer" class="text-secondary text-decoration-none opacity-75">Django Admin</a>
+                                   <span class="mx-2 text-secondary opacity-50">·</span>`
+                                : ''
+                        }
+                        <a href="api_cliente.html" class="text-secondary text-decoration-none opacity-75">Consola API &amp; JWT</a>
+                    </div>
                 </div>
             </footer>`;
     }

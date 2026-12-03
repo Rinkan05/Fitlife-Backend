@@ -15,6 +15,7 @@ from .views import (
     DashboardAforoApiView,
     # ViewSets REST
     PlanViewSet,
+    UsuarioViewSet,
     MembresiaViewSet,
     ClaseGrupalViewSet,
     ReservaViewSet,
@@ -24,6 +25,7 @@ from .views import (
 # Router para la API REST de DRF
 router = DefaultRouter()
 router.register(r'planes', PlanViewSet, basename='api-plan')
+router.register(r'usuarios', UsuarioViewSet, basename='api-usuario')
 router.register(r'membresias', MembresiaViewSet, basename='api-membresia')
 router.register(r'clases', ClaseGrupalViewSet, basename='api-clase')
 router.register(r'reservas', ReservaViewSet, basename='api-reserva')

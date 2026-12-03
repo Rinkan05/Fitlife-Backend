@@ -114,9 +114,12 @@
 
         async function actualizarDashboard() {
             try {
+                const registrosRequest = isAuthenticated()
+                    ? apiFetch('/api/registros-acceso/')
+                    : Promise.resolve(null);
                 const [aforoResp, registrosResp] = await Promise.all([
                     apiFetch('/api/dashboard/aforo/'),
-                    apiFetch('/api/registros-acceso/'),
+                    registrosRequest,
                 ]);
 
                 if (aforoResp.ok) {
@@ -160,6 +163,16 @@
                             </tr>
                         `).join('');
                     }
+                } else if (!registrosResp) {
+                    document.getElementById('tablaAccesos').innerHTML = `
+                        <tr><td colspan="5" class="text-center py-4 text-muted">
+                            <a href="login.html?next=index.html">Inicia sesión</a> para consultar tus registros de acceso.
+                        </td></tr>`;
+                } else {
+                    document.getElementById('tablaAccesos').innerHTML = `
+                        <tr><td colspan="5" class="text-center py-4 text-danger">
+                            No se pudieron cargar tus registros de acceso.
+                        </td></tr>`;
                 }
             } catch (err) {
                 console.error('Error actualizando dashboard:', err);

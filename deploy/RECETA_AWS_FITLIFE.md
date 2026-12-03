@@ -57,8 +57,8 @@ Una vez dentro de la consola de Ubuntu en AWS, ejecuta:
 # 1. Actualizar el sistema
 sudo apt update && sudo apt upgrade -y
 
-# 2. Instalar herramientas, Python, Nginx, Git y PostgreSQL
-sudo apt install python3-pip python3-venv nginx git libpq-dev postgresql postgresql-contrib -y
+# 2. Instalar herramientas, Python, Nginx y Git
+sudo apt install python3-pip python3-venv nginx git libpq-dev -y
 ```
 
 ---
@@ -83,15 +83,7 @@ source venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 
-# 5. Configurar PostgreSQL local en Ubuntu
-sudo -u postgres psql -c "CREATE DATABASE fitlife_db;"
-sudo -u postgres psql -c "CREATE USER fitlife_user WITH PASSWORD 'Inacap.2030';"
-sudo -u postgres psql -c "ALTER ROLE fitlife_user SET client_encoding TO 'utf8';"
-sudo -u postgres psql -c "ALTER ROLE fitlife_user SET default_transaction_isolation TO 'read committed';"
-sudo -u postgres psql -c "ALTER ROLE fitlife_user SET timezone TO 'America/Santiago';"
-sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE fitlife_db TO fitlife_user;"
-
-# 6. Crear archivo .env para producción
+# 5. Crear archivo .env para producción
 cp .env.example .env
 nano .env
 ```
@@ -103,21 +95,21 @@ nano .env
 > ALLOWED_HOSTS=localhost,127.0.0.1,<TU_IP_ELASTICA>,<TU_SUBDOMINIO>.duckdns.org
 > DB_NAME=fitlife_db
 > DB_USER=fitlife_user
-> DB_PASSWORD=Inacap.2030
-> DB_HOST=localhost
+> DB_PASSWORD=<CONTRASENA_REAL_DE_RDS>
+> DB_HOST=<ENDPOINT_DNS_DE_RDS>
 > DB_PORT=5432
+> DB_SSLMODE=require
 > ```
 > *(Guarda con `Ctrl + O`, presiona `Enter` y sal con `Ctrl + X`)*.
+> Configura el security group de RDS para permitir TCP/5432 solo desde el security group del backend. No guardes estas credenciales en Git.
 
 ```bash
-# 7. Ejecutar migraciones, recolectar estáticos y cargar datos de prueba
-python manage.py migrate
+# 6. Ejecutar migraciones y recolectar estáticos
+python manage.py migrate --noinput
 python manage.py collectstatic --noinput
-python manage.py poblar_datos
 
-# 8. Prueba rápida de DRF (Opcional)
-python manage.py runserver 0.0.0.0:8000
-# (Prueba abrir en navegador http://<TU_IP_ELASTICA>:8000 y luego detén con Ctrl + C)
+# 7. Crear el administrador de Django
+python manage.py createsuperuser
 ```
 
 ---
@@ -242,5 +234,5 @@ Abre tu navegador en:
 - **Clases Grupales y Lista de Espera:** `/clases/`
 - **Planes & Transbank Webpay:** `/planes/`
 - **API REST (DRF):** `/api/`
-- **Django Admin:** `/admin/` (Login: `admin` / `admin123`)
+- **Django Admin:** `/admin/` (usa la cuenta creada con `createsuperuser`)
 

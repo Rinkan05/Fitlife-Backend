@@ -14,6 +14,9 @@
 
             <form method="POST" action="{% url 'login' %}">
                 {% csrf_token %}
+                {% if request.GET.next %}
+                <input type="hidden" name="next" value="{{ request.GET.next }}">
+                {% endif %}
                 <div class="mb-3">
                     <label for="username" class="form-label fw-semibold">Usuario</label>
                     <div class="input-group">
