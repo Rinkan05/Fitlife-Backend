@@ -105,23 +105,13 @@
 
                     <!-- ACCESS TOKEN -->
                     <div class="mb-3">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="form-label small fw-bold text-success mb-0">Access Token:</label>
-                            <button class="btn btn-link btn-sm p-0" onclick="copiarTexto('accessTokenDisplay')">
-                                <i class="bi bi-clipboard"></i> Copiar
-                            </button>
-                        </div>
+                        <label class="form-label small fw-bold text-success mb-1">Access Token (oculto):</label>
                         <div id="accessTokenDisplay" class="token-display">No hay Access Token activo</div>
                     </div>
 
                     <!-- REFRESH TOKEN -->
                     <div class="mb-3">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="form-label small fw-bold text-info mb-0">Refresh Token:</label>
-                            <button class="btn btn-link btn-sm p-0" onclick="copiarTexto('refreshTokenDisplay')">
-                                <i class="bi bi-clipboard"></i> Copiar
-                            </button>
-                        </div>
+                        <label class="form-label small fw-bold text-info mb-1">Refresh Token (oculto):</label>
                         <div id="refreshTokenDisplay" class="token-display">No hay Refresh Token activo</div>
                     </div>
 
@@ -306,8 +296,8 @@
             const data = await resp.json();
             if (resp.ok) {
                 globalAccessToken = data.access; globalRefreshToken = data.refresh;
-                document.getElementById('accessTokenDisplay').innerText = data.access;
-                document.getElementById('refreshTokenDisplay').innerText = data.refresh;
+                document.getElementById('accessTokenDisplay').innerText = 'Token activo (oculto)';
+                document.getElementById('refreshTokenDisplay').innerText = 'Token activo (oculto)';
                 badge.className = 'badge bg-success'; badge.innerText = `Autenticado: ${username}`;
                 document.getElementById('includeAuthHeader').checked = true;
             } else {
@@ -334,8 +324,8 @@
             const data = await resp.json();
             if (resp.ok) {
                 globalAccessToken = data.access;
-                document.getElementById('accessTokenDisplay').innerText = data.access;
-                if (data.refresh) { globalRefreshToken = data.refresh; document.getElementById('refreshTokenDisplay').innerText = data.refresh; }
+                document.getElementById('accessTokenDisplay').innerText = 'Token activo (oculto)';
+                if (data.refresh) { globalRefreshToken = data.refresh; document.getElementById('refreshTokenDisplay').innerText = 'Token activo (oculto)'; }
                 badge.className = 'badge bg-success'; badge.innerText = 'Token Renovado';
             } else {
                 badge.className = 'badge bg-danger'; badge.innerText = 'Refresh Inválido';

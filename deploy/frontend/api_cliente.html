@@ -65,18 +65,12 @@
                         </div>
 
                         <div class="mb-3">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label small fw-bold text-success mb-0">Access Token:</label>
-                                <button class="btn btn-link btn-sm p-0" onclick="copiarTexto('accessTokenDisplay')"><i class="bi bi-clipboard"></i> Copiar</button>
-                            </div>
+                            <label class="form-label small fw-bold text-success mb-1">Access Token (oculto):</label>
                             <div id="accessTokenDisplay" class="token-display">No hay Access Token activo</div>
                         </div>
 
                         <div class="mb-3">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label small fw-bold text-info mb-0">Refresh Token:</label>
-                                <button class="btn btn-link btn-sm p-0" onclick="copiarTexto('refreshTokenDisplay')"><i class="bi bi-clipboard"></i> Copiar</button>
-                            </div>
+                            <label class="form-label small fw-bold text-info mb-1">Refresh Token (oculto):</label>
                             <div id="refreshTokenDisplay" class="token-display">No hay Refresh Token activo</div>
                         </div>
 
@@ -192,8 +186,8 @@
             const user = getUsername();
             const badge = document.getElementById('jwtStatusBadge');
 
-            document.getElementById('accessTokenDisplay').innerText = access || 'No hay Access Token activo';
-            document.getElementById('refreshTokenDisplay').innerText = refresh || 'No hay Refresh Token activo';
+            document.getElementById('accessTokenDisplay').innerText = access ? 'Token activo (oculto)' : 'No hay Access Token activo';
+            document.getElementById('refreshTokenDisplay').innerText = refresh ? 'Token activo (oculto)' : 'No hay Refresh Token activo';
             if (access) {
                 badge.className = 'badge bg-success';
                 badge.innerText = `Autenticado: ${user || 'JWT'}`;
