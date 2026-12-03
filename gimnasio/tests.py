@@ -1,3 +1,4 @@
+from datetime import timedelta
 from django.contrib.auth.models import User
 from django.core.management import call_command, CommandError
 from django.test import TestCase
@@ -6,7 +7,7 @@ from rest_framework.test import APIClient
 from unittest.mock import patch
 import os
 
-from .models import ClaseGrupal, Membresia, Plan, RegistroAcceso, Reserva
+from .models import ClaseGrupal, Membresia, Pago, Plan, RegistroAcceso, Reserva
 
 
 class PlanApiCrudTests(TestCase):
@@ -137,6 +138,51 @@ class UsuarioApiCrudTests(TestCase):
         response = self.client.delete(f'{self.url}{member_with_history.id}/')
         self.assertEqual(response.status_code, 400)
         self.assertTrue(User.objects.filter(pk=member_with_history.pk).exists())
+
+    def test_staff_can_assign_and_replace_a_plan_without_creating_a_payment(self):
+        from django.utils import timezone
+
+        first_plan = Plan.objects.create(nombre='Mensual', precio='10000.00', duracion_dias=30)
+        next_plan = Plan.objects.create(nombre='Trimestral', precio='25000.00', duracion_dias=90)
+        today = timezone.localdate()
+        url = f'{self.url}{self.member.id}/asignar-plan/'
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(url, {'plan_id': first_plan.id}, format='json')
+        self.assertEqual(response.status_code, 200)
+        membership = Membresia.objects.get(usuario=self.member)
+        qr_code = membership.codigo_qr
+        self.assertEqual(membership.plan, first_plan)
+        self.assertEqual(membership.fecha_inicio, today)
+        self.assertEqual(membership.fecha_fin, today + timedelta(days=30))
+        self.assertEqual(membership.estado, 'Activa')
+        self.assertFalse(Pago.objects.filter(usuario=self.member).exists())
+
+        response = self.client.post(url, {'plan_id': next_plan.id}, format='json')
+        self.assertEqual(response.status_code, 200)
+        membership.refresh_from_db()
+        self.assertEqual(membership.plan, next_plan)
+        self.assertEqual(membership.fecha_inicio, today)
+        self.assertEqual(membership.fecha_fin, today + timedelta(days=90))
+        self.assertEqual(membership.codigo_qr, qr_code)
+        self.assertFalse(Pago.objects.filter(usuario=self.member).exists())
+        users_response = self.client.get(self.url)
+        assigned_user = next(user for user in users_response.data if user['id'] == self.member.id)
+        self.assertEqual(assigned_user['plan_actual_id'], next_plan.id)
+        self.assertEqual(assigned_user['plan_actual'], next_plan.nombre)
+
+    def test_only_staff_can_assign_plans_to_users(self):
+        plan = Plan.objects.create(nombre='Mensual', precio='10000.00', duracion_dias=30)
+        self.client.force_authenticate(user=self.member)
+
+        response = self.client.post(
+            f'{self.url}{self.member.id}/asignar-plan/',
+            {'plan_id': plan.id},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Membresia.objects.filter(usuario=self.member).exists())
 
 
 class PrivateApiDataTests(TestCase):

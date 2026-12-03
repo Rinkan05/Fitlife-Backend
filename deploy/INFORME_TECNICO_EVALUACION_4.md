@@ -53,6 +53,7 @@ El modelo relacional implementado en `gimnasio/models.py` cuenta con **6 entidad
 | `PUT` | `/api/planes/{id}/` | Actualización completa de un plan | `Bearer <JWT>` (Admin) | `200 OK`, `401 Unauthorized` |
 | `DELETE` | `/api/planes/{id}/` | Eliminación de un plan | `Bearer <JWT>` (Admin) | `204 No Content`, `401 Unauthorized` |
 | `GET/POST/PUT/PATCH/DELETE` | `/api/usuarios/` | Gestión administrativa de cuentas (no expone contraseñas) | Staff | Varios |
+| `POST` | `/api/usuarios/{id}/asignar-plan/` | Asigna o reemplaza membresía desde hoy sin crear un pago | Staff | `200 OK`, `400 Bad Request`, `404 Not Found` |
 | `GET` | `/api/clases/` | Lista clases con cupos y lista de espera | Pública (`AllowAny`) | `200 OK` |
 | `POST` | `/api/clases/` | Programa una nueva clase grupal | `Bearer <JWT>` (Staff) | `201 Created`, `401 Unauthorized` |
 | `GET` | `/api/membresias/` | Lista membresías con días restantes y QR | `Bearer <JWT>` | `200 OK`, `401 Unauthorized` |

@@ -17,12 +17,14 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny, SAFE_METHODS
+from rest_framework.decorators import action
 
 from .models import Plan, Membresia, ClaseGrupal, Reserva, RegistroAcceso, Pago
 from .webpay_service import WebpayService
 from .serializers import (
     PlanSerializer,
     UsuarioAdminSerializer,
+    AsignarPlanSerializer,
     MembresiaSerializer,
     ClaseGrupalSerializer,
     ReservaSerializer,
@@ -579,9 +581,38 @@ class PlanViewSet(viewsets.ModelViewSet):
 
 
 class UsuarioViewSet(viewsets.ModelViewSet):
-    queryset = User.objects.exclude(is_superuser=True).order_by('username')
+    queryset = User.objects.exclude(is_superuser=True).select_related('membresia__plan').order_by('username')
     serializer_class = UsuarioAdminSerializer
     permission_classes = [IsAdminUser]
+
+    @action(detail=True, methods=['post'], url_path='asignar-plan')
+    def asignar_plan(self, request, pk=None):
+        usuario = self.get_object()
+        serializer = AsignarPlanSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        plan = serializer.validated_data['plan']
+        hoy = timezone.localdate()
+        fecha_fin = hoy + timedelta(days=plan.duracion_dias)
+
+        with transaction.atomic():
+            usuario = User.objects.select_for_update().get(pk=usuario.pk)
+            membresia, creada = Membresia.objects.select_for_update().get_or_create(
+                usuario=usuario,
+                defaults={
+                    'plan': plan,
+                    'fecha_inicio': hoy,
+                    'fecha_fin': fecha_fin,
+                    'estado': 'Activa',
+                },
+            )
+            if not creada:
+                membresia.plan = plan
+                membresia.fecha_inicio = hoy
+                membresia.fecha_fin = fecha_fin
+                membresia.estado = 'Activa'
+                membresia.save(update_fields=['plan', 'fecha_inicio', 'fecha_fin', 'estado'])
+
+        return Response(MembresiaSerializer(membresia).data, status=status.HTTP_200_OK)
 
     def perform_destroy(self, instance):
         if instance.pk == self.request.user.pk or instance.is_staff or instance.is_superuser:

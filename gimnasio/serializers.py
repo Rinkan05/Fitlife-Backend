@@ -36,11 +36,52 @@ class PlanSerializer(serializers.ModelSerializer):
 class UsuarioAdminSerializer(serializers.ModelSerializer):
     """Serializer administrativo; nunca expone ni acepta contraseñas en lectura."""
     password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
+    plan_actual_id = serializers.SerializerMethodField()
+    plan_actual = serializers.SerializerMethodField()
+    estado_membresia = serializers.SerializerMethodField()
+    fecha_fin_membresia = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'is_active', 'is_staff', 'password']
+        fields = [
+            'id',
+            'username',
+            'email',
+            'first_name',
+            'last_name',
+            'is_active',
+            'is_staff',
+            'password',
+            'plan_actual_id',
+            'plan_actual',
+            'estado_membresia',
+            'fecha_fin_membresia',
+        ]
         read_only_fields = ['id', 'is_staff']
+
+    def get_plan_actual_id(self, obj):
+        try:
+            return obj.membresia.plan_id
+        except Membresia.DoesNotExist:
+            return None
+
+    def get_plan_actual(self, obj):
+        try:
+            return obj.membresia.plan.nombre
+        except Membresia.DoesNotExist:
+            return None
+
+    def get_estado_membresia(self, obj):
+        try:
+            return obj.membresia.estado
+        except Membresia.DoesNotExist:
+            return None
+
+    def get_fecha_fin_membresia(self, obj):
+        try:
+            return obj.membresia.fecha_fin
+        except Membresia.DoesNotExist:
+            return None
 
     def validate_password(self, value):
         try:
@@ -104,6 +145,13 @@ class MembresiaSerializer(serializers.ModelSerializer):
         if obj.fecha_fin >= hoy:
             return (obj.fecha_fin - hoy).days
         return 0
+
+
+class AsignarPlanSerializer(serializers.Serializer):
+    plan_id = serializers.PrimaryKeyRelatedField(
+        queryset=Plan.objects.all(),
+        source='plan',
+    )
 
 
 class ClaseGrupalSerializer(serializers.ModelSerializer):
