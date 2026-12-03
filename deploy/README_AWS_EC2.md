@@ -155,19 +155,6 @@ sudo certbot --nginx -d fitlife-gym.duckdns.org
 
 ---
 
-## 8. Pruebas de Transbank Webpay Plus en Producción
+## 8. Pruebas de Transbank Webpay Plus
 
-El sistema está integrado directamente con el ambiente de Integración oficial de Transbank.
-
-Para simular pagos reales de membresías en `https://fitlife-gym.duckdns.org/planes/`:
-
-1. Elige un plan y haz clic en **"Pagar con Webpay Plus"**.
-2. Serás transferido a la pasarela bancaria de Transbank.
-3. Utiliza los datos oficiales de tarjeta de prueba de Transbank:
-
-| Tipo | Número de Tarjeta | Fecha Vencimiento | CVV | Clave Webpay |
-| :--- | :--- | :--- | :--- | :--- |
-| **Crédito (Aprobada)** | `4051 8856 0044 6623` | Mayor al mes actual (ej: `12/28`) | `123` | Clave: `123` (RUT: `11.111.111-1`) |
-| **Crédito (Rechazada)** | `5186 0595 5959 0568` | Mayor al mes actual | `123` | - |
-
-4. Al autorizar la compra, Transbank redirige a `pago/retorno/` donde se genera el voucher de comprobante con código de autorización y la membresía del socio queda **Activa** automáticamente con su código QR renovado.
+Para validar integraciones, utiliza el ambiente de pruebas y consulta los datos vigentes unicamente en la documentacion oficial de Transbank. No publiques numeros de tarjeta, CVV, RUT ni claves de prueba en paginas publicas o en el repositorio. Usa las credenciales productivas solo mediante variables de entorno seguras en el entorno de produccion.

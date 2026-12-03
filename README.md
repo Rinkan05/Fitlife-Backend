@@ -155,10 +155,6 @@ chmod +x deploy/setup_ec2.sh
 
 ---
 
-## 💳 Tarjetas de Prueba para Transbank Webpay Plus (Sandbox)
+## Pruebas de Transbank Webpay Plus
 
-Al presionar **"Pagar con Webpay Plus"** en `/planes/`:
-* **Número de Tarjeta (Crédito Aprobada):** `4051 8856 0044 6623`
-* **Vencimiento:** Cualquier fecha futura (ej: `12/28`) | **CVV:** `123`
-* **Autenticación Banco Emisor:** RUT `11.111.111-1` | Clave: `123`
-* **Tarjeta Rechazada:** `5186 0595 5959 0568`
+Para pruebas, consulta los datos vigentes unicamente en la documentacion oficial de Transbank. No publiques numeros de tarjeta, CVV, RUT ni claves de prueba en paginas publicas o en el repositorio. Usa credenciales de produccion solo mediante variables de entorno seguras.
